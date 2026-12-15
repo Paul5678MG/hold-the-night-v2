@@ -1,0 +1,44 @@
+import { BLOCK_TICKS, WAVE_COUNT } from '../config';
+import { updateEnemies } from './enemies';
+import { expireGoldBox, spawnGoldBox } from './goldBox';
+import { advanceReload, resolveShots, tryFire } from './player';
+import { updateRepair } from './repair';
+import { endRun, expireCombo, scoreBlockEnd } from './score';
+import type { GameState, ShotResolver, TickInput } from './types';
+import { spawnDue } from './waves';
+
+/** End of a block: clear bonus, gold box, and the end of the run after the last block. */
+function endBlock(state: GameState, wave: number): void {
+  if (state.status !== 'running') return;
+  scoreBlockEnd(state, wave);
+  spawnGoldBox(state, wave);
+  if (wave === WAVE_COUNT) endRun(state, 'survived');
+}
+
+/**
+ * One fixed 60 Hz tick. The only per-tick entry point. Order: spawns, weapon (reload, then
+ * `tryFire`, the resolver and `resolveShots`), repair, enemies, block end.
+ */
+export function step(state: GameState, input: TickInput, resolve: ShotResolver): void {
+  if (state.status !== 'running') return;
+
+  state.events.length = 0;
+  state.enemies = state.enemies.filter((enemy) => enemy.phase !== 'dead');
+  expireGoldBox(state);
+  expireCombo(state);
+  if (state.tick % BLOCK_TICKS === 0) {
+    state.events.push({ type: 'WaveStart', wave: state.tick / BLOCK_TICKS + 1 });
+  }
+
+  spawnDue(state);
+
+  advanceReload(state);
+  const request = tryFire(state, input);
+  if (request) resolveShots(state, request, resolve(request));
+
+  updateRepair(state, input);
+  updateEnemies(state);
+
+  state.tick += 1;
+  if (state.tick % BLOCK_TICKS === 0) endBlock(state, state.tick / BLOCK_TICKS);
+}

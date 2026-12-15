@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-pages
+test-results
+playwright-report
+docs
+.junie
+.idea
+package-lock.json
