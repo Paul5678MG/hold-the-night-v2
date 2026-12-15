@@ -99,6 +99,8 @@ export interface Stats {
   repairs: number;
   /** Blocks that ended with none of their enemies left. */
   cleared: number;
+  /** Highest combo reached in the run. */
+  bestCombo: number;
 }
 
 export interface GameState {

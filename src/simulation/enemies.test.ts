@@ -141,6 +141,37 @@ describe('inside the cabin', () => {
     expect(state.events).toContainEqual({ type: 'RunEnd', status: 'overrun' });
   });
 
+  it('emits one PlayerHit and one RunEnd when two enemies hit on the same tick and the first kills', () => {
+    const state = emptyState();
+    state.player.hp = 10;
+    for (const window of [0, 1] as const) {
+      addEnemy(state, {
+        window,
+        phase: 'inside',
+        distance: WORLD.insideDistance,
+        timer: 89,
+      });
+    }
+    runTicks(state, 1);
+    const hits = state.events.filter((e) => e.type === 'PlayerHit');
+    const ends = state.events.filter((e) => e.type === 'RunEnd');
+    expect(ends).toEqual([{ type: 'RunEnd', status: 'overrun' }]);
+    expect(hits).toHaveLength(1);
+    expect(hits.every((e) => e.type === 'PlayerHit' && e.damage > 0)).toBe(true);
+    expect(state.player.hp).toBe(0);
+    expect(state.stats.damageTaken).toBe(10);
+  });
+
+  it('does nothing else after the run ended on that tick', () => {
+    const state = emptyState();
+    state.player.hp = 10;
+    addEnemy(state, { window: 0, phase: 'inside', distance: WORLD.insideDistance, timer: 89 });
+    const walker = addEnemy(state, { window: 1, phase: 'walking', distance: 9 });
+    runTicks(state, 1);
+    expect(state.status).toBe('overrun');
+    expect(walker.distance).toBe(9);
+  });
+
   it('stops the simulation after the run ended', () => {
     const state = emptyState();
     state.status = 'overrun';

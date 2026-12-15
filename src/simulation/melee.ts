@@ -4,7 +4,9 @@ import type { Enemy, GameState } from './types';
 
 const EPSILON = 1e-9;
 
+/** Hits the player. Once the run has ended nothing else happens: no event, no damage. */
 export function damagePlayer(state: GameState, enemy: Enemy): void {
+  if (state.status !== 'running') return;
   const player = state.player;
   const lost = Math.min(player.hp, ENEMIES[enemy.kind].damage);
   player.hp -= lost;

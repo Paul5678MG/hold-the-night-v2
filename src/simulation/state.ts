@@ -28,7 +28,16 @@ export function createGameState(): GameState {
     combo: 0,
     lastKillTick: null,
     goldBox: null,
-    stats: { kills: 0, headshots: 0, shots: 0, hits: 0, damageTaken: 0, repairs: 0, cleared: 0 },
+    stats: {
+      kills: 0,
+      headshots: 0,
+      shots: 0,
+      hits: 0,
+      damageTaken: 0,
+      repairs: 0,
+      cleared: 0,
+      bestCombo: 0,
+    },
     incidents: [],
     events: [],
   };

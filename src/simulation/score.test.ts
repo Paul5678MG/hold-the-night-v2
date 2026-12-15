@@ -94,6 +94,46 @@ describe('combo', () => {
   });
 });
 
+describe('best combo', () => {
+  it('starts at 0', () => {
+    expect(emptyState().stats.bestCombo).toBe(0);
+  });
+
+  it('follows the combo while it grows', () => {
+    const state = emptyState();
+    kill(state);
+    kill(state);
+    kill(state);
+    expect(state.combo).toBe(3);
+    expect(state.stats.bestCombo).toBe(3);
+  });
+
+  it('keeps the best value after the combo resets on a player hit', () => {
+    const state = emptyState();
+    for (let i = 0; i < 4; i += 1) kill(state);
+    addEnemy(state, { window: 1, phase: 'inside', distance: WORLD.insideDistance, timer: 89 });
+    runTicks(state, 1);
+    expect(state.combo).toBe(0);
+    expect(state.stats.bestCombo).toBe(4);
+    kill(state);
+    expect(state.combo).toBe(1);
+    expect(state.stats.bestCombo).toBe(4);
+  });
+
+  it('keeps the best value after the combo times out, and a longer one replaces it', () => {
+    const state = emptyState();
+    kill(state);
+    kill(state);
+    state.tick = 400;
+    kill(state);
+    expect(state.combo).toBe(1);
+    expect(state.stats.bestCombo).toBe(2);
+    kill(state);
+    kill(state);
+    expect(state.stats.bestCombo).toBe(3);
+  });
+});
+
 describe('block bonus', () => {
   it('gives +200 when none of the enemies of the block remain', () => {
     const state = emptyState();

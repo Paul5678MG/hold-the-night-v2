@@ -122,7 +122,9 @@ function updateQueue(state: GameState, window: WindowState): void {
  */
 export function updateEnemies(state: GameState): void {
   for (const enemy of state.enemies) {
+    if (state.status !== 'running') return;
     if (enemy.phase === 'inside') updateInside(state, enemy);
   }
+  if (state.status !== 'running') return;
   for (const window of state.windows) updateQueue(state, window);
 }

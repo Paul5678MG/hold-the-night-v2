@@ -10,6 +10,7 @@ export function registerKill(state: GameState, enemy: Enemy, head: boolean): voi
     state.combo = 0;
   }
   state.combo += 1;
+  state.stats.bestCombo = Math.max(state.stats.bestCombo, state.combo);
   const comboBonus = Math.min(SCORING.comboBonusCap, SCORING.comboStep * (state.combo - 1));
   const points = ENEMIES[enemy.kind].points + (head ? SCORING.headshotBonus : 0) + comboBonus;
   state.score += points;
