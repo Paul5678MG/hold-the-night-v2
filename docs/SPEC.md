@@ -1,0 +1,111 @@
+# HOLD THE NIGHT · Game specification
+
+First-person arcade survival for an event booth. The player stands in a wooden cabin at night with four windows (A, B, C, D) and holds it against zombies until the timer ends. Mouse only. One run lasts at most 135 seconds.
+
+Look and layout references: [lobby](reference/lobby.png), [window attack](reference/attack.png), [zombie inside](reference/inside.png), [placing wood](reference/repair.png), [results](reference/results.png). Match their mood, composition, palette and UI. The repair image comes from an older build: use it only for the translucent board preview and the window, and ignore its HUD and "WASD" label. Origin of this design: [PROVENANCE.md](PROVENANCE.md).
+
+## 1. Stack
+
+Vite, strict TypeScript, Babylon.js (`@babylonjs/core`, modular imports, WebGL 2), plain HTML/CSS, Web Audio, localStorage, Vitest, Playwright, ESLint, Prettier. No backend, no CDN at runtime, no external art or audio files. Geometry and sound are generated in code.
+
+| Folder | Owns |
+|---|---|
+| `src/config` | All tuning numbers |
+| `src/simulation` | Rules at a fixed 60 ticks per second. No DOM, no Babylon, no clock, no `Math.random` |
+| `src/render` | Babylon scene, models, aiming rays |
+| `src/ui` | Lobby, HUD, results, initials |
+| `src/audio` | Sound effects |
+| `src/persistence` | Local records and settings |
+| `src/leaderboard` | Second screen |
+
+Keep `main.ts` small: it only wires modules together.
+
+## 2. World (metres)
+
+- Cabin 14 x 14, wall plane at 7 from the centre, ceiling about 5.5. Player eye at the centre, height 1.65. Field of view 1.01 rad, near plane 0.03.
+- One window in the middle of each wall. A is ahead, B right, C behind, D left (90 degrees apart). Opening: half width 1.4, sill 1.4, top 3.15.
+- Three boards per window at z 6.45, size 3.29 x 0.162 x 0.105, heights 2.91 / 2.36 / 1.88, tilts -0.063 / 0.091 / -0.044 rad, colours `#c38350` `#b47647` `#c88a53`, dark nail at each end.
+- Zombies wait at z 7.48 outside, and land at z 5.88 inside.
+- A stencilled wooden sign with the window letter hangs above each window, pale yellow `#ffce82` on dark.
+
+## 3. Rules
+
+### Player
+100 HP. Fixed position, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty.
+
+| Weapon | Damage | Magazine | Ticks between shots | Reload ticks | Notes |
+|---|---|---|---|---|---|
+| Sentinel (start) | 40 | 8 | 20 | 72 | One shot per click |
+| Arc Rifle | 24 | 25 | 7.5 | 96 | Automatic while held |
+| Breaker | 18 per pellet | 5 | 50 | 108 | 6 pellets, spread 0.026 rad |
+
+Head hits deal double damage.
+
+### Enemies
+| Kind | HP | Speed m/s | Damage | Attack ticks | Board ticks | Points | Cloth |
+|---|---|---|---|---|---|---|---|
+| Walker | 80 | 1.6 | 10 | 90 | 90 | 100 | `#427477` |
+| Runner | 60 | 3.2 | 15 | 72 | 72 | 150 | `#bf5638` |
+| Brute | 180 | 1.0 | 25 | 120 | 60 | 250 | `#796095` |
+
+1. Spawn 6.65 m beyond the contact line and walk to the window. At most 24 alive; extra spawns wait in order.
+2. Enemies queue 1.18 m apart per window. Only the first one attacks.
+3. Each board interval removes one board. Removing the last one breaks the glass and that enemy starts climbing at once.
+4. Climbing lasts 78 ticks. The climber keeps its lane even if a board is placed meanwhile.
+5. Once inside it walks to 1.55 m from the player and hits every attack interval.
+
+### Repair
+60 ticks of holding right click on one window restores one board. Releasing, looking at another window or reloading loses the partial progress. When a repair and a board break fall on the same tick, the repair resolves first.
+
+### Waves
+Five equal blocks of 27 s (135 s / 5). Each block starts with 5 s of preparation. Walkers / runners / brutes: 8/0/0, 8/4/0, 9/5/2, 10/7/3, 10/9/5 (80 in total).
+
+With `kinds` as the flat list of a wave (walkers, then runners, then brutes), `n` its length and `i` the spawn index:
+- spawn tick = block start + 300 + floor(i * (27 - 8) * 60 / n)
+- window = (i + wave - 1 + floor(i / 4) * 2) mod 4
+- kind = kinds[(i * (n - 1) + wave) mod n]
+
+Surviving enemies stay when a block ends.
+
+### Score
+- Kill: enemy points, +25 for a headshot, + min(40, 10 * (combo - 1)).
+- Combo grows per kill and resets after more than 5 s without one, or when the player is hit.
+- +200 at the end of a block if none of its enemies remain. +500 for surviving to the end.
+
+### Gold box
+At the end of blocks 1 to 4 a gold box appears in window (wave - 1) mod 4 for 12 s. Shooting it gives: Arc Rifle after block 1, Breaker after block 2, +25 HP after block 3, Breaker after block 4. The shot does not count for accuracy.
+
+### Metrics
+- **Aim:** shots that hit / shots fired.
+- **Incident:** starts when a window loses a board and no incident is open there. Closed by finishing a repair there or killing an enemy outside at that window. An entry closes it as missed.
+- **Reaction:** median time from start to response. **Awareness:** answered / total incidents. Show `N/A` with no data.
+
+## 4. Screens
+
+- **Lobby:** title HOLD THE / NIGHT, "135 seconds. Four windows. One record.", START SPRINT, the two mouse controls, local top 10, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon and ammo at the bottom; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
+- **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then three initials chosen with the mouse, save, play again.
+- **Live board** at `/leaderboard/`: top 10, record and last score, updates by itself on a second monitor in the same browser profile.
+
+Style: background `#09121c`, text `#fcf4df`, accent `#ffb350`, danger `#ff6540`, HP `#89ecca`, ammo `#67d7ee`. Title in Impact, skewed -6 degrees. Labels in bold monospace capitals. Flat dark panels with a 3 px accent line on top.
+
+## 5. Booth behaviour
+
+- The first click captures the mouse and starts the run without firing.
+- The clock never pauses. Losing focus clears all input at once and offers Resume for 20 s, then the run is abandoned and not saved.
+- After 25 s without activity on any screen outside a run, return to the lobby **with Sprint selected and the operator's default volume and sensitivity**. Nothing from one visitor may reach the next.
+- Each run is saved once. Ranking: score, then blocks cleared, then less damage, then accuracy.
+- Works offline after the first load, reload included.
+- Targets: 60 FPS, start under 10 s, next run under 2 s.
+
+## 6. Art direction
+
+Low-poly boxes, warm lantern inside against cold blue moonlight outside. No gore.
+- **Cabin:** horizontal plank walls in brown tones, posts, beams, braces, plank floor with moonlight falling through each window, a lantern to the right of each window at (2.36, 2.34), a pinned map to its left, crates, shelves, two sealed double doors, small red and teal flags on a string.
+- **Outside:** blue fog, layered fir trees, light rain, a moon behind window A.
+- **Zombies:** jointed blocky figures, pale green skin `#94bc9a`, dark hair, glowing orange eyes `#ff6b29`, ragged cloth in the colour of their kind. They walk, reach for boards, vault the sill, swing, flinch and fall.
+- **Weapon:** chunky blue-grey sidearm with gold and cyan details, recoil, muzzle flash, lowered while reloading or repairing. Arc Rifle and Breaker have different silhouettes.
+
+## 7. Out of scope
+
+Shop, accounts, backend, online ranking, multiplayer, extra maps, runtime AI. Endless and WASD modes are not part of this version.

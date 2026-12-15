@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-pages/
+test-results/
+playwright-report/
+.env*
+*.log
+
+# Share the project setup, keep personal IDE state out
+.idea/workspace.xml
+.idea/shelf/
+.idea/httpRequests/
+.idea/dataSources*
