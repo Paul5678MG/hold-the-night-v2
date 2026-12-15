@@ -32,3 +32,14 @@ One entry per task, newest at the bottom. Template:
 - Credits used: not available to the agent.
 - Junie feedback (good and bad): not filled in by the agent, to be added by a human.
 - Commit: none. Not committed, as requested.
+
+## Task 2 · Cabin scene rendering · 2026-12-15
+- Tool and model: Junie, gpt-6-luna.
+- Request: build the static cabin scene with four boarded windows, lanterns, moonlight, forest, fog, rain and mouse look; capture each window in Playwright, compare with the references, and do not commit.
+- Plan changes asked by a human: keep each window's glass as a separate mesh; expose `setBoards(window, count)` to toggle existing board meshes and update its existing moonlight patch without creating meshes or materials; cap device pixel ratio at 1.5 and report draw calls and active meshes per window.
+- What changed: added the Babylon renderer, pointer-lock look, procedural shared materials/textures, cabin and props, four independent glass/window assemblies, dynamic moonlight patches, lantern and moon lights, fogged low-poly forest, rain particles, and four-window screenshot/diagnostic tests. Added deterministic look/RNG/moon-patch/board-toggle tests. Screenshots are saved to `test-results/windows/window-A.png` through `window-D.png`.
+- Problems found and how they were fixed: made angular assertions tolerant of floating-point rounding; used a runtime canvas type guard in Playwright; avoided adding Node types by relying on Playwright's screenshot path handling; widened the procedural rain streak after visual review showed it was subpixel. Remaining visual differences: the cabin and forest remain deliberately simple low-poly geometry, and the reference HUD, weapon, zombies, and simulation are out of scope.
+- Checks run and results: `npx prettier --check src e2e playwright.config.ts index.html` passed; `npm run typecheck` passed; `npm run lint` passed; `npm test` passed with 16 files and 186 tests; `npm run build` passed with the existing large-chunk advisory; `npm run test:e2e` passed with 3 tests and no console/page errors. DPR 2 produced a 1.5 backing-store ratio. Window metrics: A 40 draw calls/36 active meshes; B 35/31; C 34/30; D 34/30.
+- Credits used: not available to the agent.
+- Junie feedback (good and bad): not filled by the agent, to be added by a human.
+- Commit: none. Not committed, as requested.

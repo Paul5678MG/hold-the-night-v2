@@ -1,0 +1,93 @@
+import {
+  Color4,
+  Engine,
+  Mesh,
+  Scene,
+  SceneInstrumentation,
+  UniversalCamera,
+  Vector3,
+} from '@babylonjs/core';
+import { PLAYER, SCENE } from '../config';
+import { createCabin } from './cabin';
+import { createLighting } from './lighting';
+import type { LookState } from './look';
+import { createMaterials } from './materials';
+import { createOutside } from './outside';
+import { createProps } from './props';
+import { createRain } from './rain';
+import { createWindows } from './windows';
+import { setBoards as updateBoards } from './windows';
+
+export interface Renderer {
+  scene: Scene;
+  boards: Mesh[][];
+  glass: Mesh[];
+  setBoards(windowIndex: number, count: number): void;
+  setLook(state: LookState): void;
+  dispose(): void;
+}
+
+export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): Renderer {
+  const engine = new Engine(canvas, true, { stencil: true }, false);
+  const updateResolution = (): void => {
+    const ratio = Math.min(window.devicePixelRatio || 1, SCENE.render.maxDevicePixelRatio);
+    engine.setHardwareScalingLevel(1 / ratio);
+    engine.resize();
+  };
+  updateResolution();
+
+  const scene = new Scene(engine);
+  scene.clearColor = Color4.FromHexString(`${SCENE.palette.background}ff`);
+  const instrumentation = new SceneInstrumentation(scene);
+
+  const camera = new UniversalCamera('player-camera', new Vector3(0, PLAYER.eyeHeight, 0), scene);
+  camera.fov = PLAYER.fov;
+  camera.minZ = PLAYER.nearPlane;
+  camera.rotation = new Vector3(0, initialYaw, 0);
+  scene.activeCamera = camera;
+
+  const materials = createMaterials(scene);
+  createCabin(scene, materials);
+  const windows = createWindows(scene, materials);
+  createProps(scene, materials, windows.roots);
+  createOutside(scene, materials);
+  const rainSystems = createRain(scene, windows);
+  const lighting = createLighting(scene, materials, windows.roots);
+
+  const setLook = (state: LookState): void => {
+    camera.rotation.x = state.pitch;
+    camera.rotation.y = state.yaw;
+  };
+  const renderFrame = (): void => {
+    scene.render();
+    canvas.dataset.drawCalls = String(instrumentation.drawCallsCounter.current);
+    canvas.dataset.activeMeshes = String(scene.getActiveMeshes().length);
+    canvas.dataset.rainParticles = String(
+      rainSystems.reduce((count, system) => count + system.getActiveCount(), 0),
+    );
+    if (canvas.dataset.ready !== 'true') canvas.dataset.ready = 'true';
+  };
+
+  window.addEventListener('resize', updateResolution);
+  engine.runRenderLoop(renderFrame);
+
+  return {
+    scene,
+    boards: windows.boards,
+    glass: windows.glass,
+    setBoards: (windowIndex, count) =>
+      updateBoards(windowIndex, count, windows.boards, lighting.updateMoonPatch),
+    setLook,
+    dispose: () => {
+      window.removeEventListener('resize', updateResolution);
+      engine.stopRenderLoop(renderFrame);
+      instrumentation.dispose();
+      scene.dispose();
+      engine.dispose();
+      delete canvas.dataset.ready;
+      delete canvas.dataset.drawCalls;
+      delete canvas.dataset.activeMeshes;
+      delete canvas.dataset.rainParticles;
+    },
+  };
+}
