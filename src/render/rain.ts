@@ -1,11 +1,10 @@
-import {
-  Color4,
-  DynamicTexture,
-  MeshBuilder,
-  ParticleSystem,
-  Scene,
-  Vector3,
-} from '@babylonjs/core';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
+import '@babylonjs/core/Particles/particleSystemComponent';
+import type { Scene } from '@babylonjs/core/scene';
 import { SCENE, WINDOW_COUNT, WORLD } from '../config';
 import type { WindowAssemblies } from './windows';
 
@@ -24,7 +23,7 @@ function createRainTexture(scene: Scene): DynamicTexture {
   context.lineTo(17, 2 + 124 * SCENE.rain.streakLength);
   context.stroke();
   texture.hasAlpha = true;
-  texture.update(false);
+  texture.update();
   return texture;
 }
 
@@ -37,7 +36,7 @@ export function createRain(scene: Scene, windows: WindowAssemblies): ParticleSys
     const root = windows.roots[windowIndex];
     if (!root) throw new RangeError(`Unknown window index: ${windowIndex}`);
 
-    const emitter = MeshBuilder.CreateBox(`rain-emitter-${windowIndex}`, { size: 0.1 }, scene);
+    const emitter = CreateBox(`rain-emitter-${windowIndex}`, { size: 0.1 }, scene);
     const emitterPosition = Vector3.TransformCoordinates(
       new Vector3(0, emitterY, WORLD.wallPlane + SCENE.rain.outsideOffset),
       root.computeWorldMatrix(true),

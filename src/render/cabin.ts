@@ -1,188 +1,282 @@
-import { MeshBuilder, Scene } from '@babylonjs/core';
-import { WINDOW_COUNT, WORLD } from '../config';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import { SCENE, WINDOW_COUNT, WORLD } from '../config';
 import type { RenderMaterials } from './materials';
-import { mergeMeshes } from './meshUtils';
+import { createBeamBetween, createPlank, mergeMeshes } from './meshUtils';
+import { createRng } from './rng';
 
-function addWallBox(
-  scene: Scene,
-  meshes: ReturnType<typeof MeshBuilder.CreateBox>[],
-  name: string,
-  width: number,
-  height: number,
-  depth: number,
-  x: number,
-  y: number,
-  side: number,
-): ReturnType<typeof MeshBuilder.CreateBox> {
-  const yaw = (side * Math.PI) / 2;
-  const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-  mesh.position.set(
-    x * Math.cos(yaw) + WORLD.wallPlane * Math.sin(yaw),
-    y,
-    -x * Math.sin(yaw) + WORLD.wallPlane * Math.cos(yaw),
-  );
-  mesh.rotation.y = yaw;
-  meshes.push(mesh);
-  return mesh;
+interface Span {
+  low: number;
+  high: number;
 }
 
-function addBox(
-  scene: Scene,
-  meshes: ReturnType<typeof MeshBuilder.CreateBox>[],
-  name: string,
-  width: number,
-  height: number,
-  depth: number,
-  x: number,
-  y: number,
-  z: number,
+const HALF = WORLD.cabinSize / 2;
+const INNER_FACE = WORLD.wallPlane - WORLD.structure.wallThickness / 2;
+
+function fillSpan(
+  span: Span,
+  random: () => number,
+  minLength: number,
+  maxLength: number,
+  place: (center: number, length: number) => void,
 ): void {
-  const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-  mesh.position.set(x, y, z);
-  meshes.push(mesh);
+  const gap = SCENE.walls.seamGap;
+  let cursor = span.low;
+  let first = true;
+  while (cursor < span.high - 0.05) {
+    const wanted = minLength + random() * (maxLength - minLength);
+    const length = Math.min(first ? wanted * (0.35 + random() * 0.65) : wanted, span.high - cursor);
+    place(cursor + length / 2, Math.max(0.05, length - gap));
+    cursor += length;
+    first = false;
+  }
 }
 
-export function createCabin(scene: Scene, materials: RenderMaterials): void {
-  const wallPlanks: ReturnType<typeof MeshBuilder.CreateBox>[] = [];
-  const plankHeight = WORLD.ceilingHeight / WORLD.structure.plankRows;
-  const halfWall = WORLD.cabinSize / 2;
+function addWalls(scene: Scene, materials: RenderMaterials, random: () => number): void {
+  const planks: Mesh[] = [];
+  const backing: Mesh[] = [];
+  const rows = WORLD.structure.plankRows;
+  const plankHeight = WORLD.ceilingHeight / rows;
   const opening = WORLD.opening;
-  const sideLength = halfWall - opening.halfWidth;
+  const plankZ = INNER_FACE + SCENE.walls.plankDepth / 2;
+  const backingZ = INNER_FACE + SCENE.walls.plankDepth + SCENE.walls.backingDepth / 2;
 
   for (let side = 0; side < WINDOW_COUNT; side += 1) {
-    for (let row = 0; row < WORLD.structure.plankRows; row += 1) {
+    for (let row = 0; row < rows; row += 1) {
       const bottom = row * plankHeight;
-      const centerY = bottom + plankHeight / 2;
       const overlapsOpening = bottom < opening.top && bottom + plankHeight > opening.sill;
-      if (overlapsOpening) {
-        for (const sign of [-1, 1]) {
-          addWallBox(
-            scene,
-            wallPlanks,
-            `wall-plank-${side}-${row}-${sign}`,
-            sideLength,
-            plankHeight - WORLD.structure.plankGap,
-            WORLD.structure.wallThickness,
-            sign * (halfWall + opening.halfWidth) * 0.5,
-            centerY,
-            side,
+      const spans: Span[] = overlapsOpening
+        ? [
+            { low: -HALF, high: -opening.halfWidth },
+            { low: opening.halfWidth, high: HALF },
+          ]
+        : [{ low: -HALF, high: HALF }];
+      for (const span of spans) {
+        fillSpan(span, random, SCENE.walls.minSegment, SCENE.walls.maxSegment, (x, length) => {
+          planks.push(
+            createPlank(
+              scene,
+              `wall-plank-${side}-${row}`,
+              {
+                length,
+                height: plankHeight - WORLD.structure.plankGap,
+                depth: SCENE.walls.plankDepth,
+                x,
+                y: bottom + plankHeight / 2,
+                z: plankZ,
+                side,
+              },
+              random,
+            ),
           );
-        }
-      } else {
-        addWallBox(
+        });
+      }
+    }
+
+    const backingPieces = [
+      { low: -HALF, high: HALF, bottom: 0, top: opening.sill },
+      { low: -HALF, high: HALF, bottom: opening.top, top: WORLD.ceilingHeight },
+      { low: -HALF, high: -opening.halfWidth, bottom: opening.sill, top: opening.top },
+      { low: opening.halfWidth, high: HALF, bottom: opening.sill, top: opening.top },
+    ];
+    for (const [index, piece] of backingPieces.entries()) {
+      backing.push(
+        createPlank(
           scene,
-          wallPlanks,
-          `wall-plank-${side}-${row}`,
-          WORLD.cabinSize,
-          plankHeight - WORLD.structure.plankGap,
-          WORLD.structure.wallThickness,
-          0,
-          centerY,
+          `wall-backing-${side}-${index}`,
+          {
+            length: piece.high - piece.low,
+            height: piece.top - piece.bottom,
+            depth: SCENE.walls.backingDepth,
+            x: (piece.low + piece.high) / 2,
+            y: (piece.bottom + piece.top) / 2,
+            z: backingZ,
+            side,
+          },
+          random,
+        ),
+      );
+    }
+  }
+
+  mergeMeshes('cabin-wall-planks', planks, materials.wood).freezeWorldMatrix();
+  mergeMeshes('cabin-wall-backing', backing, materials.backing).freezeWorldMatrix();
+}
+
+function addFloorAndCeiling(scene: Scene, materials: RenderMaterials, random: () => number): void {
+  const floorPlanks: Mesh[] = [];
+  const columns = Math.round(WORLD.cabinSize / SCENE.walls.floorPlankWidth);
+  const columnWidth = WORLD.cabinSize / columns;
+  const thickness = WORLD.structure.floorThickness;
+  for (let column = 0; column < columns; column += 1) {
+    const x = -HALF + columnWidth * (column + 0.5);
+    fillSpan(
+      { low: -HALF, high: HALF },
+      random,
+      SCENE.walls.floorMinSegment,
+      SCENE.walls.floorMaxSegment,
+      (z, length) => {
+        floorPlanks.push(
+          createPlank(
+            scene,
+            `floor-plank-${column}`,
+            {
+              length,
+              height: thickness,
+              depth: columnWidth - WORLD.structure.plankGap,
+              x: -z,
+              y: -thickness / 2,
+              z: x,
+              side: 1,
+            },
+            random,
+          ),
+        );
+      },
+    );
+  }
+  mergeMeshes('cabin-floor-planks', floorPlanks, materials.floor).freezeWorldMatrix();
+
+  const ceilingPlanks: Mesh[] = [];
+  const ceilingRows = WORLD.structure.floorPlankCount;
+  const rowDepth = WORLD.cabinSize / ceilingRows;
+  for (let row = 0; row < ceilingRows; row += 1) {
+    ceilingPlanks.push(
+      createPlank(
+        scene,
+        `ceiling-plank-${row}`,
+        {
+          length: WORLD.cabinSize,
+          height: WORLD.structure.ceilingThickness,
+          depth: rowDepth - WORLD.structure.plankGap,
+          x: 0,
+          y: WORLD.ceilingHeight + WORLD.structure.ceilingThickness / 2,
+          z: -HALF + rowDepth * (row + 0.5),
+        },
+        random,
+      ),
+    );
+  }
+  mergeMeshes('cabin-ceiling-planks', ceilingPlanks, materials.ceiling).freezeWorldMatrix();
+}
+
+function addStructure(scene: Scene, materials: RenderMaterials, random: () => number): void {
+  const parts: Mesh[] = [];
+  const structure = SCENE.structure;
+  const height = WORLD.ceilingHeight;
+  const vertical = Math.PI / 2;
+
+  const corner = structure.cornerPostSize;
+  for (let side = 0; side < WINDOW_COUNT; side += 1) {
+    parts.push(
+      createPlank(
+        scene,
+        `corner-post-${side}`,
+        {
+          length: height,
+          height: corner,
+          depth: corner,
+          x: HALF - corner / 2,
+          y: height / 2,
+          z: INNER_FACE - corner / 2 + WORLD.structure.wallThickness / 2,
           side,
+          roll: vertical,
+        },
+        random,
+      ),
+    );
+
+    for (const sign of [-1, 1]) {
+      for (const [name, x, size] of [
+        ['window-post', structure.windowPostX, structure.windowPostSize],
+        ['outer-post', structure.outerPostX, structure.outerPostSize],
+      ] as const) {
+        parts.push(
+          createPlank(
+            scene,
+            `${name}-${side}-${sign}`,
+            {
+              length: height,
+              height: size,
+              depth: size,
+              x: sign * x,
+              y: height / 2,
+              z: INNER_FACE - size / 2,
+              side,
+              roll: vertical,
+            },
+            random,
+          ),
+        );
+      }
+
+      for (const [index, brace] of structure.braces.entries()) {
+        parts.push(
+          createBeamBetween(
+            scene,
+            `wall-brace-${side}-${sign}-${index}`,
+            { x: sign * brace.from.x, y: brace.from.y },
+            { x: sign * brace.to.x, y: brace.to.y },
+            structure.braceWidth,
+            structure.braceDepth,
+            INNER_FACE - structure.braceDepth / 2,
+            side,
+            random,
+          ),
         );
       }
     }
-  }
 
-  const walls = mergeMeshes('cabin-wall-planks', wallPlanks, materials.wood);
-  walls.freezeWorldMatrix();
-
-  const floorPlanks: ReturnType<typeof MeshBuilder.CreateBox>[] = [];
-  const plankDepth = WORLD.cabinSize / WORLD.structure.floorPlankCount;
-  for (let index = 0; index < WORLD.structure.floorPlankCount; index += 1) {
-    const z = -halfWall + plankDepth * (index + 0.5);
-    addBox(
-      scene,
-      floorPlanks,
-      `floor-plank-${index}`,
-      WORLD.cabinSize,
-      WORLD.structure.floorThickness,
-      plankDepth - WORLD.structure.plankGap,
-      0,
-      -WORLD.structure.floorThickness / 2,
-      z,
-    );
-  }
-  const floor = mergeMeshes('cabin-floor-planks', floorPlanks, materials.darkWood);
-  floor.freezeWorldMatrix();
-
-  const ceilingPlanks: ReturnType<typeof MeshBuilder.CreateBox>[] = [];
-  for (let index = 0; index < WORLD.structure.floorPlankCount; index += 1) {
-    const z = -halfWall + plankDepth * (index + 0.5);
-    addBox(
-      scene,
-      ceilingPlanks,
-      `ceiling-plank-${index}`,
-      WORLD.cabinSize,
-      WORLD.structure.ceilingThickness,
-      plankDepth - WORLD.structure.plankGap,
-      0,
-      WORLD.ceilingHeight + WORLD.structure.ceilingThickness / 2,
-      z,
-    );
-  }
-  const ceiling = mergeMeshes('cabin-ceiling-planks', ceilingPlanks, materials.wood);
-  ceiling.freezeWorldMatrix();
-
-  const trimMeshes: ReturnType<typeof MeshBuilder.CreateBox>[] = [];
-  const postInset = WORLD.structure.postSize / 2;
-  for (const xSign of [-1, 1]) {
-    for (const zSign of [-1, 1]) {
-      addBox(
-        scene,
-        trimMeshes,
-        `cabin-corner-post-${xSign}-${zSign}`,
-        WORLD.structure.postSize,
-        WORLD.ceilingHeight,
-        WORLD.structure.postSize,
-        xSign * (halfWall - postInset),
-        WORLD.ceilingHeight / 2,
-        zSign * (halfWall - postInset),
+    const beamSize = WORLD.structure.beamHeight;
+    for (const [name, y, beamHeight, depth] of [
+      ['top-plate', height - beamSize / 2, beamSize, beamSize],
+      ['sole-plate', beamSize / 2, beamSize, beamSize],
+      ['mid-beam', structure.midBeamY, structure.midBeamHeight, structure.midBeamDepth],
+    ] as const) {
+      parts.push(
+        createPlank(
+          scene,
+          `${name}-${side}`,
+          {
+            length: WORLD.cabinSize,
+            height: beamHeight,
+            depth,
+            x: 0,
+            y,
+            z: INNER_FACE - depth / 2,
+            side,
+          },
+          random,
+        ),
       );
     }
   }
 
-  for (let side = 0; side < WINDOW_COUNT; side += 1) {
-    addWallBox(
-      scene,
-      trimMeshes,
-      `top-wall-beam-${side}`,
-      WORLD.cabinSize,
-      WORLD.structure.beamHeight,
-      WORLD.structure.beamHeight,
-      0,
-      WORLD.ceilingHeight - WORLD.structure.beamHeight / 2,
-      side,
-    );
-    addWallBox(
-      scene,
-      trimMeshes,
-      `bottom-wall-beam-${side}`,
-      WORLD.cabinSize,
-      WORLD.structure.beamHeight,
-      WORLD.structure.beamHeight,
-      0,
-      WORLD.structure.beamHeight / 2,
-      side,
-    );
-
-    const braceSize = WORLD.structure.beamHeight * 5;
-    for (const sign of [-1, 1]) {
-      const brace = addWallBox(
+  const joist = SCENE.walls.joistSize;
+  for (const [index, z] of SCENE.walls.ceilingJoists.entries()) {
+    parts.push(
+      createPlank(
         scene,
-        trimMeshes,
-        `wall-brace-${side}-${sign}`,
-        WORLD.structure.beamHeight * 0.55,
-        braceSize,
-        WORLD.structure.beamHeight * 0.55,
-        sign * (halfWall - WORLD.structure.beamHeight * 3),
-        WORLD.ceilingHeight - braceSize / 2,
-        side,
-      );
-      brace.rotation.z = sign * (Math.PI / 4);
-    }
+        `ceiling-joist-${index}`,
+        {
+          length: WORLD.cabinSize,
+          height: joist,
+          depth: joist,
+          x: 0,
+          y: height - joist / 2,
+          z,
+        },
+        random,
+      ),
+    );
   }
 
-  const trim = mergeMeshes('cabin-posts-beams-and-braces', trimMeshes, materials.trim);
-  trim.freezeWorldMatrix();
+  mergeMeshes('cabin-posts-beams-and-braces', parts, materials.beam).freezeWorldMatrix();
+}
+
+export function createCabin(scene: Scene, materials: RenderMaterials): void {
+  const random = createRng(SCENE.wood.seed + 1);
+  addWalls(scene, materials, random);
+  addFloorAndCeiling(scene, materials, random);
+  addStructure(scene, materials, random);
 }

@@ -1,12 +1,10 @@
-import {
-  Color4,
-  Engine,
-  Mesh,
-  Scene,
-  SceneInstrumentation,
-  UniversalCamera,
-  Vector3,
-} from '@babylonjs/core';
+import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
 import { PLAYER, SCENE } from '../config';
 import { createCabin } from './cabin';
 import { createLighting } from './lighting';

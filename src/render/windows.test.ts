@@ -1,4 +1,8 @@
-import { Mesh, NullEngine, Scene, VertexBuffer, VertexData } from '@babylonjs/core';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it, vi } from 'vitest';
 import { updateMoonPatchMesh } from './lighting';
 import { setBoards } from './windows';

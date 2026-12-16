@@ -167,3 +167,18 @@ A test saves a clean screenshot of each window, and the biggest visual differenc
 - Compare the screenshots with `docs/reference` (framing pixels, palette, floor stripes, forest, fog, rain, moon). Tune `src/config/scene.ts` and the geometry, then re-shoot.
 - Run prettier, typecheck, lint, unit tests, build and e2e, and record the real results.
 - Add a Task 2 entry to `docs/DEVELOPMENT_LOG.md` listing the remaining differences. Do not commit.
+
+### ✓ Step 5: Visual pass toward attack.png (review feedback)
+Window A has the composition and mood of `attack.png` without HUD, zombie and weapon.
+- Fix sign orientation (all four letters) and double the sign size.
+- Solid dark backing behind the wall planks; lantern light moved off the wall with a warm falloff pool; dim fill.
+- Brown textured planks with grain and knots; darker floor planks running away from A.
+- Thick posts, beam above each window, diagonal braces, wide header and sill with metal plates.
+- Clear foggy lighter-blue corridor in front of each window, dark firs on both sides, moon visible behind A.
+- Soft-edged, blue, wider moon patches starting under the window (setBoards still updates them in place).
+- One large X per double door, stacked framed crates right of A, bigger hanging lantern with bracket, muted flags on a sagging string.
+- Screenshots after each group; keep setBoards, separate glass, under 120 draw calls.
+
+### ✓ Step 6: Modular Babylon imports, checks and log
+- Import Babylon from specific module paths and report the new bundle size.
+- Run prettier, typecheck, lint, unit tests, build and e2e; update the Task 2 log entry with the real model and remaining differences. Do not commit.

@@ -1,8 +1,14 @@
-import { Mesh, MeshBuilder, Scene, TransformNode } from '@babylonjs/core';
-import { WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import { SCENE, WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
 import { windowYaw } from './look';
 import type { RenderMaterials } from './materials';
-import { mergeMeshes } from './meshUtils';
+import { createPlank, mergeMeshes } from './meshUtils';
+import { createRng } from './rng';
 
 export interface WindowAssemblies {
   roots: TransformNode[];
@@ -10,18 +16,18 @@ export interface WindowAssemblies {
   glass: Mesh[];
 }
 
-function addFrameBox(
+const INNER_FACE = WORLD.wallPlane - WORLD.structure.wallThickness / 2;
+
+function addBox(
   scene: Scene,
   meshes: Mesh[],
   name: string,
-  width: number,
-  height: number,
-  depth: number,
+  size: { width: number; height: number; depth: number },
   x: number,
   y: number,
   z: number,
 ): void {
-  const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
+  const mesh = CreateBox(name, size, scene);
   mesh.position.set(x, y, z);
   meshes.push(mesh);
 }
@@ -32,9 +38,10 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
   const glassByWindow: Mesh[] = [];
   const opening = WORLD.opening;
   const frame = WORLD.windowFrame;
+  const look = SCENE.window;
   const centerY = (opening.sill + opening.top) / 2;
-  const frameZ = WORLD.wallPlane - WORLD.structure.wallThickness / 2 - frame.depth / 2;
-  const glassZ = WORLD.wallPlane - WORLD.structure.wallThickness / 2 - frame.glassInset;
+  const glassZ = INNER_FACE + frame.glassInset;
+  const random = createRng(SCENE.wood.seed + 2);
 
   for (let windowIndex = 0; windowIndex < WINDOW_COUNT; windowIndex += 1) {
     const label = WINDOW_LABELS[windowIndex];
@@ -43,59 +50,99 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
     root.rotation.y = windowYaw(windowIndex);
     roots.push(root);
 
-    const frameMeshes: Mesh[] = [];
-    const frameSpan = opening.halfWidth * 2 + frame.overhang * 2;
-    const frameHeight = opening.top - opening.sill + frame.width;
-    const postX = opening.halfWidth + frame.width / 2;
-    addFrameBox(
-      scene,
-      frameMeshes,
-      `window-${label}-left-post`,
-      frame.width,
-      frameHeight,
-      frame.depth,
-      -postX,
-      centerY,
-      frameZ,
-    );
-    addFrameBox(
-      scene,
-      frameMeshes,
-      `window-${label}-right-post`,
-      frame.width,
-      frameHeight,
-      frame.depth,
-      postX,
-      centerY,
-      frameZ,
-    );
-    addFrameBox(
-      scene,
-      frameMeshes,
-      `window-${label}-header`,
-      frameSpan,
-      frame.width,
-      frame.depth,
-      0,
-      opening.top + frame.width / 2,
-      frameZ,
-    );
-    addFrameBox(
-      scene,
-      frameMeshes,
-      `window-${label}-sill`,
-      frameSpan,
-      frame.width,
-      frame.depth * 1.35,
-      0,
-      opening.sill - frame.width / 2,
-      frameZ,
-    );
-    const mergedFrame = mergeMeshes(`window-${label}-frame`, frameMeshes, materials.trim);
+    const headerY = opening.top + frame.width + look.headerHeight / 2;
+    const sillY = opening.sill - look.sillHeight / 2;
+    const headerZ = INNER_FACE - look.headerDepth / 2;
+    const sillZ = INNER_FACE - look.sillDepth / 2;
+    const frameParts: Mesh[] = [
+      createPlank(
+        scene,
+        `window-${label}-header`,
+        {
+          length: look.headerWidth,
+          height: look.headerHeight,
+          depth: look.headerDepth,
+          x: 0,
+          y: headerY,
+          z: headerZ,
+        },
+        random,
+      ),
+      createPlank(
+        scene,
+        `window-${label}-sill`,
+        {
+          length: look.headerWidth,
+          height: look.sillHeight,
+          depth: look.sillDepth,
+          x: 0,
+          y: sillY,
+          z: sillZ,
+        },
+        random,
+      ),
+      createPlank(
+        scene,
+        `window-${label}-lintel`,
+        {
+          length: opening.halfWidth * 2 + frame.width * 2,
+          height: frame.width,
+          depth: frame.depth,
+          x: 0,
+          y: opening.top + frame.width / 2,
+          z: INNER_FACE - frame.depth / 2,
+        },
+        random,
+      ),
+    ];
+    for (const sign of [-1, 1]) {
+      frameParts.push(
+        createPlank(
+          scene,
+          `window-${label}-jamb-${sign}`,
+          {
+            length: opening.top - opening.sill,
+            height: frame.width,
+            depth: frame.depth,
+            x: sign * (opening.halfWidth + frame.width / 2),
+            y: centerY,
+            z: INNER_FACE - frame.depth / 2,
+            roll: Math.PI / 2,
+          },
+          random,
+        ),
+      );
+    }
+    const mergedFrame = mergeMeshes(`window-${label}-frame`, frameParts, materials.trim);
     mergedFrame.parent = root;
     mergedFrame.freezeWorldMatrix();
 
-    const glass = MeshBuilder.CreatePlane(
+    const plates: Mesh[] = [];
+    const plateSize = { width: look.plateWidth, height: look.plateHeight, depth: 0.025 };
+    const boltSize = { width: 0.05, height: 0.05, depth: 0.03 };
+    for (const sign of [-1, 1]) {
+      for (const [part, y, frontZ] of [
+        ['header', headerY, INNER_FACE - look.headerDepth],
+        ['sill', sillY, INNER_FACE - look.sillDepth],
+      ] as const) {
+        const x = sign * look.plateX;
+        addBox(scene, plates, `window-${label}-${part}-plate-${sign}`, plateSize, x, y, frontZ);
+        addBox(
+          scene,
+          plates,
+          `window-${label}-${part}-bolt-${sign}`,
+          boltSize,
+          x,
+          y,
+          frontZ - 0.02,
+        );
+      }
+    }
+    const mergedPlates = mergeMeshes(`window-${label}-plates`, plates, materials.metal);
+    mergedPlates.parent = root;
+    mergedPlates.freezeWorldMatrix();
+
+    const glass = CreatePlane(
       `window-${label}-glass`,
       { width: opening.halfWidth * 2, height: opening.top - opening.sill },
       scene,
@@ -107,15 +154,14 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
     glassByWindow.push(glass);
 
     const streakMeshes: Mesh[] = [];
-    for (const [index, streak] of WORLD.windowFrame.glassStreaks.entries()) {
-      const mesh = MeshBuilder.CreatePlane(
+    for (const [index, streak] of frame.glassStreaks.entries()) {
+      const mesh = CreatePlane(
         `window-${label}-glass-streak-${index}`,
         { width: streak.width, height: streak.height },
         scene,
       );
       mesh.position.set(streak.x, centerY + streak.y, glassZ - frame.glassInset / 4);
       mesh.rotation.z = streak.tilt;
-      mesh.material = materials.glassStreak;
       streakMeshes.push(mesh);
     }
     const streaks = mergeMeshes(
@@ -134,39 +180,53 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
       if (boardHeight === undefined || boardTilt === undefined || !boardMaterial) {
         throw new Error(`Missing board configuration for index ${boardIndex}`);
       }
-      const board = MeshBuilder.CreateBox(
-        `window-${label}-board-${boardIndex}`,
-        WORLD.boards.size,
+      const board = createPlank(
         scene,
+        `window-${label}-board-${boardIndex}`,
+        {
+          length: WORLD.boards.size.width,
+          height: WORLD.boards.size.height,
+          depth: WORLD.boards.size.depth,
+          x: 0,
+          y: boardHeight,
+          z: WORLD.boards.z,
+          roll: boardTilt,
+        },
+        random,
       );
-      board.position.set(0, boardHeight, WORLD.boards.z);
-      board.rotation.z = boardTilt;
       board.material = boardMaterial;
       board.parent = root;
 
+      const nailParts: Mesh[] = [];
       for (const sign of [-1, 1]) {
-        const nail = MeshBuilder.CreateCylinder(
+        const nail = CreateCylinder(
           `window-${label}-board-${boardIndex}-nail-${sign}`,
-          { diameter: WORLD.boards.size.height * 0.45, height: 0.025, tessellation: 8 },
+          { diameter: WORLD.boards.size.height * 0.4, height: 0.025, tessellation: 8 },
           scene,
         );
         nail.position.set(
-          sign * (WORLD.boards.size.width / 2 - WORLD.windowFrame.width),
+          sign * (WORLD.boards.size.width / 2 - frame.width),
           0,
           -WORLD.boards.size.depth / 2 - 0.012,
         );
         nail.rotation.x = Math.PI / 2;
-        nail.material = materials.nails;
-        nail.parent = board;
+        nailParts.push(nail);
       }
+      const nails = mergeMeshes(
+        `window-${label}-board-${boardIndex}-nails`,
+        nailParts,
+        materials.metal,
+      );
+      nails.parent = board;
 
       board.freezeWorldMatrix();
+      nails.freezeWorldMatrix();
       windowBoards.push(board);
     }
     boardsByWindow.push(windowBoards);
 
-    const sign = MeshBuilder.CreatePlane(`window-${label}-sign`, { size: frame.signSize }, scene);
-    sign.position.set(0, opening.top + frame.signSize / 2 + frame.overhang, glassZ - 0.01);
+    const sign = CreatePlane(`window-${label}-sign`, { size: look.signSize }, scene);
+    sign.position.set(0, look.signY, look.signZ);
     sign.material = materials.signs[label];
     sign.parent = root;
     sign.freezeWorldMatrix();
