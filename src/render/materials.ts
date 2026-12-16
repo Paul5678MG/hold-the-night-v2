@@ -87,7 +87,7 @@ function createWoodTexture(scene: Scene): DynamicTexture {
       context.stroke();
     }
 
-    const knots = 1 + Math.floor(random() * 2);
+    const knots = strip % 2 === 0 ? 1 : 0;
     for (let knot = 0; knot < knots; knot += 1) {
       const x = 60 + random() * (width - 120);
       const y = top + stripHeight * (0.3 + random() * 0.4);
@@ -232,6 +232,41 @@ function createSoftTexture(
   return texture;
 }
 
+function createLanternTexture(scene: Scene): DynamicTexture {
+  const size = 128;
+  const texture = new DynamicTexture(
+    'lantern-glow-texture',
+    { width: size, height: size },
+    scene,
+    true,
+  );
+  const image = new ImageData(size, size);
+  const inner = hexToRgb(SCENE.lantern.color);
+  const outer = hexToRgb(SCENE.lantern.edgeColor);
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const distance = Math.min(1, Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2);
+      const brightness = (1 - distance) ** 2;
+      const offset = (y * size + x) * 4;
+      for (let channel = 0; channel < 3; channel += 1) {
+        const innerChannel = inner[channel] ?? 0;
+        const outerChannel = outer[channel] ?? 0;
+        image.data[offset + channel] = Math.round(
+          (innerChannel + (outerChannel - innerChannel) * distance) * brightness,
+        );
+      }
+      image.data[offset + 3] = 255;
+    }
+  }
+
+  texture.getContext().putImageData(image, 0, 0);
+  texture.wrapU = Texture.CLAMP_ADDRESSMODE;
+  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  texture.update();
+  return texture;
+}
+
 function smoothEdge(t: number, edge: number): number {
   const clamp = (value: number): number => Math.max(0, Math.min(1, value));
   const rise = clamp(t / edge);
@@ -288,6 +323,8 @@ export function createMaterials(scene: Scene): RenderMaterials {
   const trim = woodMaterial(scene, 'trim-material', woodTexture, SCENE.palette.trimTint);
   const door = woodMaterial(scene, 'door-material', woodTexture, SCENE.palette.doorTint);
   const crate = woodMaterial(scene, 'crate-material', woodTexture, SCENE.palette.crateTint);
+  crate.emissiveColor = Color3.FromHexString(SCENE.crates.bodyLift);
+  trim.emissiveColor = Color3.FromHexString(SCENE.crates.frameLift);
   const backing = colorMaterial(scene, 'wall-backing-material', SCENE.palette.backing);
 
   const boards = WORLD.boards.colors.map((_, index) =>
@@ -316,17 +353,13 @@ export function createMaterials(scene: Scene): RenderMaterials {
   metal.specularPower = 32;
 
   const lanternGlow = colorMaterial(scene, 'lantern-glow-material', SCENE.palette.lantern);
-  lanternGlow.emissiveColor = Color3.FromHexString('#ffc066');
+  lanternGlow.emissiveColor = Color3.FromHexString(SCENE.lantern.color);
   lanternGlow.disableLighting = true;
 
   const lanternPool = additiveMaterial(
     scene,
     'lantern-pool-material',
-    createSoftTexture(scene, 'lantern-pool-texture', SCENE.lantern.color, (u, v) => {
-      const distance = Math.hypot(u - 0.5, v - 0.5) * 2;
-      const strength = Math.max(0, 1 - distance);
-      return strength * strength * 0.9;
-    }),
+    createLanternTexture(scene),
     SCENE.lantern.glowAlpha,
   );
 
@@ -357,7 +390,9 @@ export function createMaterials(scene: Scene): RenderMaterials {
       scene,
       'moonlight-patch-texture',
       SCENE.moon.patchColor,
-      (u, v) => smoothEdge(u, 0.32) * smoothEdge(v, 0.16),
+      (u, v) =>
+        smoothEdge(u, SCENE.moon.patchFade.horizontal) *
+        smoothEdge(v, SCENE.moon.patchFade.vertical),
     ),
     SCENE.moon.patchAlpha,
   );

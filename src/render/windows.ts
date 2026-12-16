@@ -150,6 +150,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
     glass.position.set(0, centerY, glassZ);
     glass.material = materials.glass;
     glass.parent = root;
+    glass.isPickable = false;
     glass.freezeWorldMatrix();
     glassByWindow.push(glass);
 
@@ -170,6 +171,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
       materials.glassStreak,
     );
     streaks.parent = root;
+    streaks.isPickable = false;
     streaks.freezeWorldMatrix();
 
     const windowBoards: Mesh[] = [];
@@ -196,6 +198,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
       );
       board.material = boardMaterial;
       board.parent = root;
+      board.isPickable = false;
 
       const nailParts: Mesh[] = [];
       for (const sign of [-1, 1]) {
@@ -218,6 +221,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
         materials.metal,
       );
       nails.parent = board;
+      nails.isPickable = false;
 
       board.freezeWorldMatrix();
       nails.freezeWorldMatrix();

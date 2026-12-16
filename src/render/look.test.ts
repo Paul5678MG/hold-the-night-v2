@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyLook, parseView, windowYaw } from './look';
+import { WORLD } from '../config';
+import { applyLook, lookedWindow, parseView, windowYaw } from './look';
 
 describe('applyLook', () => {
   it('wraps yaw in either direction without changing the prior state', () => {
@@ -31,5 +32,16 @@ describe('window view helpers', () => {
     expect(parseView('?view=c')).toBe(2);
     expect(parseView('')).toBeNull();
     expect(parseView('?view=E')).toBeNull();
+  });
+
+  it('returns the window in the centre ray and rejects edges, walls, and out-of-opening pitches', () => {
+    expect([0, 1, 2, 3].map((index) => lookedWindow(windowYaw(index), 0))).toEqual([0, 1, 2, 3]);
+
+    const edge = Math.atan(WORLD.opening.halfWidth / WORLD.wallPlane);
+    expect(lookedWindow(edge, 0)).toBe(0);
+    expect(lookedWindow(edge + 0.02, 0)).toBeNull();
+    expect(lookedWindow(Math.PI / 4, 0)).toBeNull();
+    expect(lookedWindow(0, 0.5)).toBeNull();
+    expect(lookedWindow(0, -0.5)).toBeNull();
   });
 });

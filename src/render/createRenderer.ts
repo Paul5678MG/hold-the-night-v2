@@ -4,6 +4,7 @@ import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstr
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { PLAYER, SCENE } from '../config';
 import { createCabin } from './cabin';
@@ -18,10 +19,13 @@ import { setBoards as updateBoards } from './windows';
 
 export interface Renderer {
   scene: Scene;
+  camera: UniversalCamera;
+  windowRoots: TransformNode[];
   boards: Mesh[][];
   glass: Mesh[];
   setBoards(windowIndex: number, count: number): void;
   setLook(state: LookState): void;
+  setFrameCallback(callback: ((deltaMs: number) => void) | null): void;
   dispose(): void;
 }
 
@@ -51,12 +55,14 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
   createOutside(scene, materials);
   const rainSystems = createRain(scene, windows);
   const lighting = createLighting(scene, materials, windows.roots);
+  let frameCallback: ((deltaMs: number) => void) | null = null;
 
   const setLook = (state: LookState): void => {
     camera.rotation.x = state.pitch;
     camera.rotation.y = state.yaw;
   };
   const renderFrame = (): void => {
+    frameCallback?.(engine.getDeltaTime());
     scene.render();
     canvas.dataset.drawCalls = String(instrumentation.drawCallsCounter.current);
     canvas.dataset.activeMeshes = String(scene.getActiveMeshes().length);
@@ -71,11 +77,16 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
 
   return {
     scene,
+    camera,
+    windowRoots: windows.roots,
     boards: windows.boards,
     glass: windows.glass,
     setBoards: (windowIndex, count) =>
       updateBoards(windowIndex, count, windows.boards, lighting.updateMoonPatch),
     setLook,
+    setFrameCallback: (callback) => {
+      frameCallback = callback;
+    },
     dispose: () => {
       window.removeEventListener('resize', updateResolution);
       engine.stopRenderLoop(renderFrame);

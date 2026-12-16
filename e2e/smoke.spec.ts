@@ -21,3 +21,27 @@ test('caps the renderer backing resolution at 1.5 device pixels', async ({ page 
 
   expect(pixelRatio).toBeCloseTo(1.5, 1);
 });
+
+test('the first capture click starts the run without firing and debug is opt-in', async ({
+  page,
+}) => {
+  await page.goto('/?view=A');
+  await expect(page.locator('#game-canvas[data-ready="true"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__htn)).toBeUndefined();
+
+  await page.goto('/?view=A&debug=1');
+  await expect(page.locator('#game-canvas[data-ready="true"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__htn?.snapshot() === null)).toBe(true);
+  await page.mouse.click(640, 360);
+  await expect
+    .poll(() => page.evaluate(() => window.__htn?.snapshot()?.status ?? null))
+    .toBe('running');
+
+  const captured = await page.evaluate(() => {
+    const snapshot = window.__htn?.snapshot() as { captured?: boolean } | null | undefined;
+    return snapshot?.captured ?? false;
+  });
+  const shots = await page.evaluate(() => window.__htn?.snapshot()?.stats.shots ?? -1);
+  expect(captured).toBe(true);
+  expect(shots).toBe(0);
+});

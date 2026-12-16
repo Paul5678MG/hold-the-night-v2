@@ -1,6 +1,11 @@
 import { parseView, windowYaw } from './render/look';
 import { createRenderer } from './render/createRenderer';
-import { bindLookInput } from './render/input';
+import { bindInput } from './render/input';
+import { combineSceneViews, createRunLoop } from './render/runLoop';
+import type { RunLoop } from './render/runLoop';
+import { createZombies } from './render/zombies';
+import { createWeapon } from './render/weapon';
+import { createWindowEffects } from './render/windowEffects';
 
 const app = document.getElementById('app');
 if (app instanceof HTMLElement) {
@@ -12,12 +17,22 @@ if (app instanceof HTMLElement) {
   const windowIndex = parseView(window.location.search) ?? 0;
   const initialLook = { yaw: windowYaw(windowIndex), pitch: 0 };
   const renderer = createRenderer(canvas, initialLook.yaw);
-  const disposeInput = bindLookInput(canvas, initialLook, renderer.setLook);
+  let runLoop: RunLoop | null = null;
+  const views = combineSceneViews([
+    createZombies(renderer.scene),
+    createWeapon(renderer.scene, renderer.camera),
+    createWindowEffects(renderer.scene, renderer.windowRoots, renderer.boards, renderer.glass),
+  ]);
+  const input = bindInput(canvas, initialLook, renderer.setLook, () => runLoop?.startRun());
+  runLoop = createRunLoop(renderer, input, views);
+  runLoop.start();
 
   window.addEventListener(
     'pagehide',
     () => {
-      disposeInput();
+      input.dispose();
+      runLoop?.dispose();
+      views.dispose?.();
       renderer.dispose();
     },
     { once: true },

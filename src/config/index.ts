@@ -1,3 +1,4 @@
+export * from './actors';
 export * from './enemies';
 export * from './scoring';
 export * from './scene';
