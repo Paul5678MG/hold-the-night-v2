@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLOCK_TICKS,
+  ACTORS,
   ENEMIES,
   ENEMY_KINDS,
   GOLD_BOX,
   QUEUE_SPACING,
   RUN_TICKS,
   SCORING,
+  SCENE,
   SPAWN_Z,
   TICK_RATE,
   WAVES,
@@ -49,6 +51,60 @@ describe('config totals', () => {
 });
 
 describe('config tables', () => {
+  it('uses the measured weapon camera, silhouette, recoil, and flash values', () => {
+    expect(ACTORS.weapon.position).toEqual({ x: 0.153, y: -0.128, z: 0.367 });
+    expect(ACTORS.weapon.yaw).toBe(-0.19);
+    expect(ACTORS.weapon.scale.sentinel).toEqual({ x: 0.31, y: 0.33, z: 0.31 });
+    expect(ACTORS.weapon.recoil).toEqual({
+      durationTicks: 10,
+      lift: 0.013,
+      kick: 0.032,
+      pitch: 0.13,
+    });
+    expect(ACTORS.weapon.flashTicks).toBe(4);
+    expect(ACTORS.weapon.flash.rays).toHaveLength(4);
+  });
+
+  it('uses the exact cabin lighting and fog measurements from LOOK.md', () => {
+    expect(SCENE.fill).toEqual({
+      direction: { x: 0.2, y: 1, z: 0.4 },
+      intensity: 1.32,
+      diffuse: '#7db8ff',
+      ground: '#475263',
+    });
+    expect(SCENE.fog).toEqual({ color: '#173d5c', start: 8, end: 24 });
+    expect(SCENE.lantern).toMatchObject({
+      color: '#ff852e',
+      intensity: 1.45,
+      range: 5,
+      lightOffset: 1.14,
+    });
+    expect(WORLD.lantern).toEqual({ x: 2.36, y: 2.34 });
+    expect(WORLD.wallPlane - WORLD.structure.wallThickness / 2 - SCENE.lantern.lightOffset).toBe(
+      5.75,
+    );
+  });
+
+  it('uses the specified window motion, repair, glass, and reward measurements', () => {
+    expect(ACTORS.effects.boardFly.durationTicks).toBe(32);
+    expect(ACTORS.effects.boardFly.drift.z * ACTORS.effects.boardFly.durationTicks).toBeCloseTo(
+      -1.2,
+    );
+    expect(
+      ACTORS.effects.boardFly.drift.y * ACTORS.effects.boardFly.durationTicks -
+        ACTORS.effects.boardFly.gravity * ACTORS.effects.boardFly.durationTicks ** 2,
+    ).toBeCloseTo(-2.95);
+    expect(ACTORS.effects.shards.count).toBe(14);
+    expect(ACTORS.effects.shards.durationTicks).toBe(36);
+    expect(ACTORS.effects.previewAlpha).toBe(0.5);
+    expect(ACTORS.effects.previewColor).toBe('#ffe2a3');
+    expect(ACTORS.effects.previewOffsetY).toBe(-0.6);
+    expect(ACTORS.effects.goldBox.size).toEqual({ width: 0.62, height: 0.62, depth: 0.62 });
+    expect(ACTORS.effects.goldBox.bob).toBe(0.09);
+    expect(ACTORS.effects.goldBox.turnSpeed).toBe(0.02);
+    expect(WORLD.windowFrame.glassAlpha).toBe(0.065);
+  });
+
   it('has the weapon table of the spec', () => {
     expect(WEAPONS.sentinel).toMatchObject({
       damage: 40,

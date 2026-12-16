@@ -16,13 +16,20 @@ describe('createWeapon', () => {
     const sentinel = scene.transformNodes.find((node) => node.name === 'weapon-sentinel-root');
     const arc = scene.transformNodes.find((node) => node.name === 'weapon-arc-root');
     const breaker = scene.transformNodes.find((node) => node.name === 'weapon-breaker-root');
-    const flash = scene.meshes.find((mesh) => mesh.name === 'weapon-muzzle-flash');
+    const flash = scene.meshes.find((mesh) => mesh.name === 'weapon-breaker-muzzle-flash');
+    const glove = scene.meshes.find((mesh) => mesh.name === 'weapon-sentinel-glove-palm');
     const meshCount = scene.meshes.length;
 
     expect(sentinel?.isEnabled()).toBe(true);
     expect(arc?.isEnabled()).toBe(false);
     expect(breaker?.isEnabled()).toBe(false);
     expect(flash?.isEnabled()).toBe(false);
+    expect(glove).toBeDefined();
+    for (const weaponId of ['sentinel', 'arc', 'breaker']) {
+      expect(
+        scene.meshes.filter((mesh) => mesh.name.startsWith(`weapon-muzzle-flash-ray-${weaponId}-`)),
+      ).toHaveLength(4);
+    }
 
     state.player.weapon = 'arc';
     weapon.sync(state, 0);
@@ -36,7 +43,7 @@ describe('createWeapon', () => {
     expect(breaker?.isEnabled()).toBe(true);
     expect(flash?.isEnabled()).toBe(true);
 
-    state.tick = 4;
+    state.tick = 5;
     weapon.sync(state, 0);
     expect(flash?.isEnabled()).toBe(false);
     expect(scene.meshes).toHaveLength(meshCount);

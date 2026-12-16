@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ACTORS } from '../config';
 import type { PlayerState } from '../simulation/types';
 import { weaponPose } from './weaponPose';
 
@@ -23,6 +24,23 @@ describe('weaponPose', () => {
     expect(justFired.pitch).toBeLessThan(settling.pitch);
   });
 
+  it('uses the measured camera offset and finishes recoil after ten ticks', () => {
+    const config = ACTORS.weapon;
+    const fired = weaponPose(player(), 10, 10);
+    const midway = weaponPose(player(), 15, 10);
+    const settled = weaponPose(player(), 20, 10);
+
+    expect(fired.offset.x).toBe(config.position.x);
+    expect(fired.offset.y).toBeCloseTo(config.position.y + config.recoil.lift);
+    expect(fired.offset.z).toBeCloseTo(config.position.z - config.recoil.kick);
+    expect(fired.pitch).toBeCloseTo(-config.recoil.pitch);
+    expect(midway.offset.y).toBeCloseTo(config.position.y + config.recoil.lift * 0.25);
+    expect(settled.offset.x).toBe(config.position.x);
+    expect(settled.offset.y).toBe(config.position.y);
+    expect(settled.offset.z).toBe(config.position.z);
+    expect(settled.pitch).toBe(0);
+  });
+
   it('lowers the weapon during reload and repair', () => {
     const normal = weaponPose(player(), 10, null);
     const reloading = weaponPose(player({ reload: 30 }), 10, null);
@@ -30,11 +48,15 @@ describe('weaponPose', () => {
 
     expect(reloading.offset.y).toBeLessThan(normal.offset.y);
     expect(repairing.offset.y).toBeLessThan(normal.offset.y);
-    expect(reloading.pitch).toBeGreaterThan(normal.pitch);
+    expect(reloading.offset.y).toBeCloseTo(ACTORS.weapon.position.y - 0.16);
+    expect(reloading.pitch).toBeCloseTo(0.48);
+    expect(reloading.roll).toBeCloseTo(-0.5);
   });
 
   it('keeps the muzzle flash inside its configured tick window', () => {
     expect(weaponPose(player(), 10, 10).flash).toBe(true);
+    expect(weaponPose(player(), 13, 10).flash).toBe(true);
+    expect(weaponPose(player(), 14, 10).flash).toBe(false);
     expect(weaponPose(player(), 10, 0).flash).toBe(false);
     expect(weaponPose(player(), 100, null).flash).toBe(false);
   });

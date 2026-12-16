@@ -1,9 +1,26 @@
-import { ACTORS, SCORING, WORLD } from '../config';
+import { ACTORS, ENEMIES, SCORING, WORLD } from '../config';
 import type { Enemy } from '../simulation/types';
 import { windowYaw } from './look';
 
 export type ZombieJoint =
-  'pelvis' | 'torso' | 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+  | 'pelvis'
+  | 'torso'
+  | 'torsoTwist'
+  | 'torsoRoll'
+  | 'head'
+  | 'headYaw'
+  | 'headRoll'
+  | 'jaw'
+  | 'leftArm'
+  | 'rightArm'
+  | 'leftArmSpread'
+  | 'rightArmSpread'
+  | 'leftElbow'
+  | 'rightElbow'
+  | 'leftLeg'
+  | 'rightLeg'
+  | 'leftKnee'
+  | 'rightKnee';
 
 export interface ZombiePose {
   x: number;
@@ -26,17 +43,28 @@ function laneOffset(laneIndex: number): number {
 export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): ZombiePose {
   const kind = enemy.kind;
   const gait = ACTORS.zombie.gait;
-  const period = gait.walkPeriod[kind];
-  const cycle = (tick / period) * Math.PI * 2;
-  const swing = Math.sin(cycle);
+  const phase = tick * gait.walkPhasePerTick * ENEMIES[kind].speed + enemy.id;
+  const swing = Math.sin(phase);
+  const slowSwing = Math.sin(phase * gait.halfCycleScale);
   const joints: Record<ZombieJoint, number> = {
     pelvis: 0,
     torso: 0,
+    torsoTwist: 0,
+    torsoRoll: 0,
     head: 0,
+    headYaw: 0,
+    headRoll: 0,
+    jaw: 0,
     leftArm: 0,
     rightArm: 0,
+    leftArmSpread: 0,
+    rightArmSpread: 0,
+    leftElbow: 0,
+    rightElbow: 0,
     leftLeg: 0,
     rightLeg: 0,
+    leftKnee: 0,
+    rightKnee: 0,
   };
 
   const localX = laneOffset(laneIndex);
@@ -46,65 +74,95 @@ export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): Zombi
   switch (enemy.phase) {
     case 'walking':
     case 'inside': {
-      const legSwing = swing * gait.walkLeg[kind];
-      const armSwing = swing * gait.walkArm[kind];
+      const legSwing = swing * gait.hipSwing * gait.hipScale[kind];
+      const armSwing = swing * gait.armSwing[kind];
       joints.leftLeg = legSwing;
       joints.rightLeg = -legSwing;
-      joints.leftArm = -armSwing;
-      joints.rightArm = armSwing;
-      joints.pelvis = Math.sin(cycle * 0.5) * 0.035;
-      joints.torso = -Math.abs(swing) * 0.045;
-      joints.head = -joints.torso * 0.25;
-      y = Math.abs(swing) * 0.035;
-      if (enemy.phase === 'inside') {
-        const swingPhase = (enemy.timer / gait.idlePeriod) * Math.PI * 2;
-        joints.leftArm += 0.5 + Math.max(0, Math.sin(swingPhase)) * 0.65;
-        joints.rightArm += 0.5 + Math.max(0, Math.sin(swingPhase + Math.PI)) * 0.65;
-      }
+      joints.leftKnee = Math.max(0, -swing) * gait.kneeBend;
+      joints.rightKnee = Math.max(0, swing) * gait.kneeBend;
+      joints.leftArm = gait.armForward + armSwing;
+      joints.rightArm = gait.armForward - armSwing;
+      joints.leftElbow = gait.elbowBend + swing * gait.elbowSwing;
+      joints.rightElbow = gait.elbowBend - swing * gait.elbowSwing;
+      joints.pelvis = slowSwing * gait.idleSway;
+      joints.torso = -gait.chestLean[kind];
+      joints.torsoTwist = swing * gait.chestTwist;
+      joints.torsoRoll = slowSwing * gait.chestSway[kind];
+      joints.head = -joints.torso * gait.headChestCounter;
+      joints.headYaw = -joints.torsoTwist;
+      joints.headRoll = -slowSwing * gait.headWobble[kind];
+      joints.jaw = Math.max(0, slowSwing) * gait.jawOpen;
+      y = Math.abs(swing) * gait.bodyBob;
       break;
     }
     case 'queued': {
-      const idle = Math.sin((tick / gait.idlePeriod) * Math.PI * 2);
-      joints.pelvis = idle * gait.idleSway * 0.35;
+      const idle = Math.sin(((tick + enemy.id) / gait.idlePeriod) * Math.PI * 2);
+      joints.pelvis = idle * gait.idleSway * gait.idlePelvisScale;
       joints.torso = idle * gait.idleSway;
-      joints.head = -joints.torso * 0.35;
-      joints.leftArm = -0.12 + idle * 0.04;
-      joints.rightArm = 0.12 - idle * 0.04;
-      y = Math.max(0, idle) * 0.018;
+      joints.head = -joints.torso * gait.headChestCounter;
+      joints.leftArm = gait.idleArm + idle * gait.idleArm;
+      joints.rightArm = gait.idleArm - idle * gait.idleArm;
+      joints.leftElbow = gait.idleElbow;
+      joints.rightElbow = gait.idleElbow;
+      joints.headYaw = -idle * gait.chestTwist;
+      joints.headRoll = idle * gait.headWobble[kind];
+      y = Math.max(0, idle) * gait.bodyBob;
       break;
     }
     case 'attacking': {
-      const clawPhase = (enemy.timer / gait.idlePeriod) * Math.PI * 2;
-      joints.torso = -0.14;
-      joints.head = 0.1;
-      joints.leftArm = 1.3 + Math.sin(clawPhase) * 0.22;
-      joints.rightArm = 1.3 + Math.sin(clawPhase + Math.PI) * 0.22;
-      joints.leftLeg = -0.08;
-      joints.rightLeg = 0.08;
+      const boardProgress = (enemy.timer % ENEMIES[kind].boardTicks) / ENEMIES[kind].boardTicks;
+      const reachProgress = clamp(
+        (boardProgress - gait.boardReachStart) / (1 - gait.boardReachStart),
+        0,
+        1,
+      );
+      const strikeProgress = clamp(
+        (boardProgress - gait.boardStrikeStart) / (1 - gait.boardStrikeStart),
+        0,
+        1,
+      );
+      joints.torso = -gait.boardChestLean;
+      joints.head = gait.boardHeadTilt;
+      joints.leftArm =
+        gait.armForward + reachProgress * gait.boardReach + strikeProgress * gait.boardStrike;
+      joints.rightArm = joints.leftArm;
+      joints.leftElbow = gait.elbowBend + reachProgress * gait.elbowSwing;
+      joints.rightElbow = joints.leftElbow;
+      y = reachProgress * gait.boardRise;
       break;
     }
     case 'climbing': {
       const progress = clamp(enemy.timer / SCORING.climbTicks, 0, 1);
+      const climbPose =
+        progress < gait.climbRiseEnd
+          ? progress / gait.climbRiseEnd
+          : progress < gait.climbFallStart
+            ? 1
+            : 1 - (progress - gait.climbFallStart) / (1 - gait.climbFallStart);
       localZ = WORLD.waitZ + (WORLD.landZ - WORLD.waitZ) * progress;
-      y = Math.sin(progress * Math.PI) * gait.climbHeight;
-      joints.pelvis = Math.sin(progress * Math.PI) * 0.12;
-      joints.torso = -0.18;
-      joints.head = 0.12;
-      joints.leftArm = 1.05;
-      joints.rightArm = 1.18;
-      joints.leftLeg = progress * 0.35 - 0.18;
-      joints.rightLeg = 0.18 - progress * 0.35;
+      y = (WORLD.opening.sill - ACTORS.zombie.rig.chestY) * climbPose;
+      joints.pelvis = gait.climbHipTuck * climbPose;
+      joints.torso = -gait.climbChestFold * climbPose;
+      joints.head = gait.climbHeadTilt * climbPose;
+      joints.leftArm = gait.climbArmReach * climbPose;
+      joints.rightArm = gait.climbArmReach * climbPose;
+      joints.leftArmSpread = -gait.climbArmSpread * climbPose;
+      joints.rightArmSpread = gait.climbArmSpread * climbPose;
+      joints.leftElbow = gait.climbElbowFold * climbPose;
+      joints.rightElbow = gait.climbElbowFold * climbPose;
+      joints.leftLeg = climbPose * gait.halfCycleScale;
+      joints.rightLeg = -climbPose * gait.halfCycleScale;
+      joints.leftKnee = gait.climbKneeBend * climbPose;
+      joints.rightKnee = gait.climbKneeBend * climbPose;
       break;
     }
     case 'dead': {
       const fall = clamp(enemy.timer / ACTORS.effects.fallTicks, 0, 1);
-      joints.torso = (Math.PI / 2) * fall;
-      joints.head = -0.3 * fall;
-      joints.leftArm = 1.1 * fall;
-      joints.rightArm = -1.1 * fall;
-      joints.leftLeg = 0.55 * fall;
-      joints.rightLeg = -0.45 * fall;
-      y = -0.18 * fall;
+      const easedFall = fall * fall;
+      joints.torsoRoll = gait.deathChestRoll * easedFall;
+      joints.leftLeg = gait.deathLegSplit * easedFall;
+      joints.rightLeg = -gait.deathLegSplit * easedFall;
+      y = -gait.deathSink * easedFall;
       break;
     }
   }

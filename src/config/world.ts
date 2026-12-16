@@ -34,12 +34,12 @@ export const WORLD = {
     depth: 0.22,
     overhang: 0.14,
     glassInset: 0.04,
-    glassAlpha: 0.48,
+    glassAlpha: 0.065,
     signSize: 0.46,
     glassStreaks: [
-      { x: -0.56, y: 0.02, width: 0.026, height: 0.88, tilt: -0.43 },
-      { x: 0.12, y: -0.04, width: 0.038, height: 1.12, tilt: -0.43 },
-      { x: 0.72, y: 0.08, width: 0.026, height: 0.62, tilt: -0.43 },
+      { x: -1.12, y: 0.68, width: 0.026, height: 0.88, tilt: -0.43 },
+      { x: 1.12, y: 0.68, width: 0.038, height: 1.12, tilt: 0.43 },
+      { x: 1.26, y: 0.14, width: 0.026, height: 0.62, tilt: 0.43 },
     ],
   },
   boards: {

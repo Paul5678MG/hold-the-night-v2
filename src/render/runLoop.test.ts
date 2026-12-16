@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_RATE } from '../config';
 import type { MouseState } from './input';
-import { advanceFrameTime, tickInputsForFrame } from './runLoop';
+import { advanceFrameTime, frameDeltaForRun, tickInputsForFrame } from './runLoop';
 
 describe('advanceFrameTime', () => {
   it('converts elapsed frame time into whole 60 Hz ticks', () => {
@@ -14,6 +14,13 @@ describe('advanceFrameTime', () => {
 
     expect(result.ticks).toBe(8);
     expect(result.accumulatorMs).toBeLessThan(1000 / TICK_RATE);
+  });
+});
+
+describe('frameDeltaForRun', () => {
+  it('does not charge a pre-start frame interval to a fresh run', () => {
+    expect(frameDeltaForRun(280, true)).toBe(0);
+    expect(frameDeltaForRun(17, false)).toBe(17);
   });
 });
 

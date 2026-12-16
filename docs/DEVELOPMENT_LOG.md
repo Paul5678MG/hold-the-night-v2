@@ -60,3 +60,10 @@ One entry per task, newest at the bottom. Template:
 - Credits used: not available to the agent.
 - Junie feedback (good and bad): not filled in by the agent, to be added by a human.
 - Commit: none. Not committed, as requested.
+
+## Final request and look pass · 2026-12-16
+- This entry was written by Claude Code, because both Junie sessions ran out of credits before writing theirs.
+- Tool and model: Junie in WebStorm. Session 1: Claude Sonnet 5.5 High (screens, local records, live leaderboard, sound, offline mode), committed by Paul as 6478. Session 2: Claude Opus 5.5 Medium (look and motion from LOOK.md).
+- What changed in session 2: new zombie rig with knees, elbows, clothes and straps; walk, board, climb, hit and death motion; rebuilt weapons; window effects; light and fog values; a staged scene and `e2e/compare.spec.ts`, which saves the same shots as `docs/reference/detail`. `src/simulation` did not change.
+- Small fixes by Claude Code: Prettier formatting and a longer time limit for `compare.spec.ts`. Claude Code also added the cabin and weapon part measurements to LOOK.md.
+- Remaining differences from the references: walls too yellow and floor too grey, crates look like loose planks, the weapon shape and back screen, the climbing pose with open arms, brows that cover the eyes, and flat firs.

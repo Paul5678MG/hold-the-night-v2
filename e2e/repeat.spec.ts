@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { collectBrowserErrors, loseRun, openGame, snapshot, startRun } from './helpers';
+import type { DebugSnapshot } from '../src/render/runLoop';
+import {
+  clickAndSnapshot,
+  collectBrowserErrors,
+  loseRun,
+  openGame,
+  snapshot,
+  startRun,
+} from './helpers';
 
 const RUNS = 30;
 
@@ -10,8 +18,8 @@ test('30 consecutive runs from lobby to results and back stay clean', async ({ p
   const meshCounts: number[] = [];
   let finished = 0;
 
-  const expectFreshRun = async (): Promise<void> => {
-    const start = await snapshot(page);
+  const expectFreshRun = async (initial?: DebugSnapshot): Promise<void> => {
+    const start = initial ?? (await snapshot(page));
     expect(start.tick).toBeLessThan(5);
     expect(start.player.hp).toBe(100);
     expect(start.stats.kills).toBe(0);
@@ -30,16 +38,16 @@ test('30 consecutive runs from lobby to results and back stay clean', async ({ p
   };
 
   for (let run = 1; finished < RUNS; run += 1) {
-    await startRun(page);
-    await expectFreshRun();
+    const started = await startRun(page);
+    await expectFreshRun(started);
     await finishRun();
     if (run % 2 === 0 || finished >= RUNS) {
       await page.locator('#back-to-lobby').click();
       await expect(page.locator('#lobby')).toBeVisible();
     } else {
-      await page.locator('#play-again').click();
+      const restarted = await clickAndSnapshot(page, '#play-again');
       await expect(page.locator('#hud')).toBeVisible();
-      await expectFreshRun();
+      await expectFreshRun(restarted);
       await page.evaluate(() => window.dispatchEvent(new Event('blur')));
       await page.locator('#resume-run').click();
       await finishRun();

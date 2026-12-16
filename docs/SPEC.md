@@ -1,6 +1,6 @@
 # HOLD THE NIGHT · Game specification
 
-First-person arcade survival for an event booth. The player stands in a wooden cabin at night with four windows (A, B, C, D) and holds it against zombies until the timer ends. The main mode, Sprint, is mouse only and lasts at most 135 seconds. Free Move is a second mode with WASD.
+First-person arcade survival for an event booth. The player defends a wooden cabin at night with four windows (A, B, C, D) against zombies until the timer ends. In the main mode, Free Move, the player walks with WASD, places boards with E and plays for at most 170 seconds. Sprint is a second mode, mouse only and 135 seconds, for visitors who do not use a keyboard.
 
 Look and layout references: [lobby](reference/lobby.png), [window attack](reference/attack.png), [zombie inside](reference/inside.png), [placing wood](reference/repair.png), [results](reference/results.png). Match their mood, composition, palette and UI. The repair image comes from an older build: use it only for the translucent board preview and the window, and ignore its HUD and "WASD" label. Measurements of models, light and motion: [LOOK.md](LOOK.md), with close images in `reference/detail/`. The result should look and play the same as those references. Origin of this design: [PROVENANCE.md](PROVENANCE.md).
 
@@ -31,7 +31,7 @@ Keep `main.ts` small: it only wires modules together.
 ## 3. Rules
 
 ### Player
-100 HP. Fixed position in Sprint, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty.
+100 HP. Fixed position in Sprint, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. In Free Move, holding E does the same. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty. In Free Move, R reloads earlier if the magazine is not full. Reserve ammo is unlimited.
 
 | Weapon | Damage | Magazine | Ticks between shots | Reload ticks | Notes |
 |---|---|---|---|---|---|
@@ -55,7 +55,7 @@ Head hits deal double damage.
 5. Once inside it walks to 1.55 m from the player and hits every attack interval.
 
 ### Repair
-60 ticks of holding right click on one window restores one board. Releasing, looking at another window or reloading loses the partial progress. When a repair and a board break fall on the same tick, the repair resolves first.
+60 ticks of holding the repair button on one window restores one board. Releasing, looking at another window or reloading loses the partial progress. When a repair and a board break fall on the same tick, the repair resolves first.
 
 ### Waves
 Five equal blocks of 27 s (135 s / 5). Each block starts with 5 s of preparation. Walkers / runners / brutes: 8/0/0, 8/4/0, 9/5/2, 10/7/3, 10/9/5 (80 in total).
@@ -80,30 +80,33 @@ At the end of blocks 1 to 4 a gold box appears in window (wave - 1) mod 4 for 12
 - **Incident:** starts when a window loses a board and no incident is open there. Closed by finishing a repair there or killing an enemy outside at that window. An entry closes it as missed.
 - **Reaction:** median time from start to response. **Awareness:** answered / total incidents. Show `N/A` with no data.
 
-### Free Move
-A second mode. Everything not listed here is the same as in Sprint, and Sprint must not change.
+### Free Move (main mode)
+Everything not listed here is the same as in Sprint, and the rules of Sprint must not change.
 - 170 s, so five blocks of 34 s. The spawn spacing uses (34 - 8). Windows start with two boards.
-- WASD or the arrow keys walk at 3.55 m/s relative to the view. Diagonals are not faster. The position is limited to 5.04 m from the centre on each axis. The simulation owns the position.
-- Wood can be placed only within 3.5 m of the centre of that window, measured on the floor. Further away the help text says GET CLOSER.
+- **Walk:** WASD or the arrow keys, 3.55 m/s relative to the view. Diagonals are not faster. The position is limited to 5.04 m from the centre on each axis. The simulation owns the position.
+- **Build:** look at a window that is missing boards, be within 3.5 m of its centre measured on the floor, and hold E. Right click also works. Walking is allowed while building. Releasing, looking away or leaving the range loses the partial progress.
+- **Help text**, when the player looks at a window that is missing boards: `HOLD E · PLACE BOARD` in range, `GET CLOSER` out of range.
+- **R** starts a normal reload if the magazine is not full and the player is not reloading or building.
 - Enemies inside chase the player, stop at 1.36 m and attack.
 - Aiming and the danger arrow use the player's position.
-- It has its own records and its own live board, `/leaderboard/?roam`.
+- It has its own records and its own live board.
 
 ## 4. Screens
 
-- **Lobby:** title HOLD THE / NIGHT, "135 seconds. Four windows. One record.", START SPRINT, the two mouse controls, FREE MOVE · WASD as a second, smaller button, local top 10, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
-- **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon and ammo at the bottom; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
+- **Lobby:** title HOLD THE / NIGHT, "170 seconds. Four windows. One record.", a large START button for Free Move, its controls (WASD move, mouse aim, left click fire, E place board, R reload), MOUSE ONLY · 135 S as a second, smaller button for Sprint, local top 10 of the selected mode, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon at the bottom; an ammo counter; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
+- **Ammo counter:** bottom right, large enough to read without looking away from the crosshair, as bullets left / magazine size, for example `6 / 8`. At 25 % or less it turns `#ff6540` and shows `LOW AMMO`. While reloading it shows `RELOADING` and a bar that fills up. Same in both modes.
 - **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then a nickname, save, play again.
-- **Nickname:** 2 to 12 letters, digits, spaces, "-" or "_", typed with the keyboard. A ready-made one such as GUEST-042 is already filled in, so a mouse-only player saves with one click. Trimmed, always shown as plain text, checked against a short built-in list of offensive words, and never carried over to the next visitor. Typing never triggers game keys. Older records with initials still load.
-- **Live board** at `/leaderboard/`: top 10, record and last score, updates by itself on a second monitor in the same browser profile.
+- **Nickname:** 2 to 12 letters, digits, spaces, "-" or "_", typed with the keyboard. A ready-made one such as GUEST-042 is already filled in, so anyone saves with one click. Trimmed, always shown as plain text, checked against a short built-in list of offensive words, and never carried over to the next visitor. Typing never triggers game keys. Older records with initials still load.
+- **Live board** at `/leaderboard/` for Free Move and `/leaderboard/?sprint` for Sprint: top 10, record and last score, updates by itself on a second monitor in the same browser profile.
 
 Style: background `#09121c`, text `#fcf4df`, accent `#ffb350`, danger `#ff6540`, HP `#89ecca`, ammo `#67d7ee`. Title in Impact, skewed -6 degrees. Labels in bold monospace capitals. Flat dark panels with a 3 px accent line on top.
 
 ## 5. Booth behaviour
 
 - The first click captures the mouse and starts the run without firing.
-- The clock never pauses. Losing focus clears all input at once and offers Resume for 20 s, then the run is abandoned and not saved.
-- After 25 s without activity on any screen outside a run, return to the lobby **with Sprint selected and the operator's default volume and sensitivity**. Nothing from one visitor may reach the next.
+- The clock never pauses. Losing focus clears all input at once, movement keys included, and offers Resume for 20 s, then the run is abandoned and not saved.
+- After 25 s without activity on any screen outside a run, return to the lobby **with Free Move selected and the operator's default volume and sensitivity**. Nothing from one visitor may reach the next.
 - Each run is saved once. Ranking: score, then blocks cleared, then less damage, then accuracy.
 - Works offline after the first load, reload included.
 - Targets: 60 FPS, start under 10 s, next run under 2 s.

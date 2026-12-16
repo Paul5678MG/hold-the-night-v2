@@ -29,9 +29,8 @@ export interface RenderMaterials {
   moonPatch: StandardMaterial;
   moonDisc: StandardMaterial;
   outsideGround: StandardMaterial;
-  groundFog: StandardMaterial;
   treeTrunk: StandardMaterial;
-  treeFoliage: StandardMaterial;
+  treeFoliageLayers: StandardMaterial[];
 }
 
 const GLYPHS: Record<(typeof WINDOW_LABELS)[number], readonly string[]> = {
@@ -248,7 +247,7 @@ function createLanternTexture(scene: Scene): DynamicTexture {
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const distance = Math.min(1, Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2);
-      const brightness = (1 - distance) ** 2;
+      const brightness = (1 - distance) ** SCENE.lantern.poolFalloffExponent;
       const offset = (y * size + x) * 4;
       for (let channel = 0; channel < 3; channel += 1) {
         const innerChannel = inner[channel] ?? 0;
@@ -291,8 +290,7 @@ function woodMaterial(
   const material = new StandardMaterial(name, scene);
   material.diffuseTexture = texture;
   material.diffuseColor = Color3.FromHexString(tint);
-  material.specularColor = Color3.FromHexString('#0c0806');
-  material.specularPower = 24;
+  material.specularColor = Color3.Black();
   return material;
 }
 
@@ -324,6 +322,10 @@ export function createMaterials(scene: Scene): RenderMaterials {
   const trim = woodMaterial(scene, 'trim-material', woodTexture, SCENE.palette.trimTint);
   const door = woodMaterial(scene, 'door-material', woodTexture, SCENE.palette.doorTint);
   const crate = woodMaterial(scene, 'crate-material', woodTexture, SCENE.palette.crateTint);
+  wood.emissiveColor = Color3.FromHexString(SCENE.palette.woodLift);
+  floor.emissiveColor = Color3.FromHexString(SCENE.palette.floorLift);
+  beam.emissiveColor = Color3.FromHexString(SCENE.palette.beamLift);
+  door.emissiveColor = Color3.FromHexString(SCENE.palette.doorLift);
   crate.emissiveColor = Color3.FromHexString(SCENE.crates.bodyLift);
   trim.emissiveColor = Color3.FromHexString(SCENE.crates.frameLift);
   const backing = colorMaterial(scene, 'wall-backing-material', SCENE.palette.backing);
@@ -338,20 +340,19 @@ export function createMaterials(scene: Scene): RenderMaterials {
   );
 
   const glass = colorMaterial(scene, 'window-glass-material', SCENE.palette.glass);
-  glass.alpha = 0.3;
+  glass.alpha = WORLD.windowFrame.glassAlpha;
   glass.backFaceCulling = false;
   glass.emissiveColor = Color3.FromHexString('#14283a');
-  glass.specularColor = Color3.FromHexString('#334455');
+  glass.specularColor = Color3.Black();
 
   const glassStreak = colorMaterial(scene, 'glass-streak-material', '#c8e6f8');
-  glassStreak.alpha = 0.28;
+  glassStreak.alpha = WORLD.windowFrame.glassAlpha;
   glassStreak.backFaceCulling = false;
   glassStreak.disableLighting = true;
   glassStreak.emissiveColor = Color3.FromHexString('#c8e6f8');
 
   const metal = colorMaterial(scene, 'metal-material', SCENE.palette.metal);
-  metal.specularColor = Color3.FromHexString('#5a524a');
-  metal.specularPower = 32;
+  metal.specularColor = Color3.Black();
 
   const lanternGlow = colorMaterial(scene, 'lantern-glow-material', SCENE.palette.lantern);
   lanternGlow.emissiveColor = Color3.FromHexString(SCENE.lantern.color);
@@ -404,21 +405,12 @@ export function createMaterials(scene: Scene): RenderMaterials {
   moonDisc.fogEnabled = false;
 
   const outsideGround = colorMaterial(scene, 'outside-ground-material', SCENE.palette.ground);
-  const groundFog = additiveMaterial(
-    scene,
-    'corridor-ground-fog-material',
-    createSoftTexture(
-      scene,
-      'corridor-ground-fog-texture',
-      SCENE.groundFog.color,
-      (u, v) => smoothEdge(u, 0.3) * smoothEdge(v, 0.45),
-    ),
-    SCENE.groundFog.alpha,
-  );
-  groundFog.fogEnabled = false;
   const treeTrunk = colorMaterial(scene, 'tree-trunk-material', '#1a120c');
-  const treeFoliage = colorMaterial(scene, 'tree-foliage-material', SCENE.palette.foliage);
-  treeFoliage.emissiveColor = Color3.FromHexString(SCENE.palette.foliageEmissive);
+  const treeFoliageLayers = SCENE.palette.foliageLayers.map((color, index) => {
+    const material = colorMaterial(scene, `tree-foliage-material-${index}`, color);
+    material.emissiveColor = Color3.FromHexString(SCENE.palette.foliageEmissive);
+    return material;
+  });
 
   const interiorMaterials = [
     wood,
@@ -446,7 +438,7 @@ export function createMaterials(scene: Scene): RenderMaterials {
     material.fogEnabled = false;
   });
   moonDisc.maxSimultaneousLights = 6;
-  for (const material of [outsideGround, treeTrunk, treeFoliage]) {
+  for (const material of [outsideGround, treeTrunk, ...treeFoliageLayers]) {
     material.maxSimultaneousLights = 6;
     material.fogEnabled = true;
   }
@@ -473,8 +465,7 @@ export function createMaterials(scene: Scene): RenderMaterials {
     moonPatch,
     moonDisc,
     outsideGround,
-    groundFog,
     treeTrunk,
-    treeFoliage,
+    treeFoliageLayers,
   };
 }

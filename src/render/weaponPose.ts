@@ -10,7 +10,9 @@ export interface WeaponOffset {
 export interface WeaponPose {
   offset: WeaponOffset;
   pitch: number;
+  roll: number;
   flash: boolean;
+  flashStrength: number;
 }
 
 export function weaponPose(
@@ -20,16 +22,22 @@ export function weaponPose(
 ): WeaponPose {
   const config = ACTORS.weapon;
   const age = lastShotTick === null ? Number.POSITIVE_INFINITY : tick - lastShotTick;
-  const recoil = age >= 0 ? Math.exp(-age / config.recoil.decayTicks) : 0;
+  const recoil =
+    age >= 0 && age < config.recoil.durationTicks
+      ? (1 - age / config.recoil.durationTicks) ** 2
+      : 0;
   const lowered = player.reload !== null || player.repair !== null;
+  const flash = age >= 0 && age < config.flashTicks;
 
   return {
     offset: {
-      x: config.position.x + (lowered ? config.lowered.x : 0),
-      y: config.position.y + (lowered ? config.lowered.y : 0) + recoil * config.recoil.lift,
-      z: config.position.z + (lowered ? config.lowered.z : 0) - recoil * config.recoil.kick,
+      x: config.position.x,
+      y: config.position.y - (lowered ? config.lowered.dropY : 0) + recoil * config.recoil.lift,
+      z: config.position.z - recoil * config.recoil.kick,
     },
     pitch: (lowered ? config.lowered.pitch : 0) - recoil * config.recoil.pitch,
-    flash: age >= 0 && age < config.flashTicks,
+    roll: lowered ? config.lowered.roll : 0,
+    flash,
+    flashStrength: flash ? 1 - age / config.flashTicks : 0,
   };
 }

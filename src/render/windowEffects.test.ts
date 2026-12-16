@@ -36,6 +36,8 @@ describe('createWindowEffects', () => {
       pane.parent = root;
       return pane;
     });
+    const glassStreaks = CreatePlane('window-A-glass-streaks', { width: 1, height: 1 }, scene);
+    glassStreaks.parent = roots[0] ?? null;
     const effects = createWindowEffects(scene, roots, boards, glass);
     const state = createGameState();
     const windowA = state.windows[0];
@@ -51,12 +53,24 @@ describe('createWindowEffects', () => {
     effects.sync(state, 0);
     const flyingBoard = scene.meshes.find((mesh) => mesh.name === 'window-effect-board-0');
     expect(flyingBoard?.isEnabled()).toBe(true);
+    const brokenBoard = boards[0]?.[2];
+    const boardOriginY = brokenBoard?.position.y ?? 0;
+    const boardOriginZ = brokenBoard?.position.z ?? 0;
+    state.tick = 33;
+    effects.sync(state, 0);
+    expect(flyingBoard?.position.y).toBeCloseTo(
+      boardOriginY - ACTORS.effects.boardFly.gravity * 32 ** 2,
+    );
+    expect(flyingBoard?.position.z).toBeCloseTo(
+      boardOriginZ + ACTORS.effects.boardFly.drift.z * 32,
+    );
 
     windowA.boards = 0;
     state.tick = 2;
     effects.handleEvents([{ type: 'BoardBroken', window: 0, boards: 0, enemyId: 1 }], state);
     effects.sync(state, 0);
     expect(glass[0]?.isEnabled()).toBe(false);
+    expect(glassStreaks.isEnabled()).toBe(false);
     expect(
       scene.meshes.filter((mesh) => mesh.name.startsWith('window-shard-0-') && mesh.isEnabled()),
     ).toHaveLength(ACTORS.effects.shards.count);
@@ -67,12 +81,16 @@ describe('createWindowEffects', () => {
     const preview = scene.meshes.find((mesh) => mesh.name === 'repair-board-preview');
     expect(preview?.isEnabled()).toBe(true);
     expect((preview?.material as StandardMaterial | null)?.alpha).toBeGreaterThan(0);
+    expect(preview?.position.y).toBeLessThan(boards[1]?.[2]?.position.y ?? 0);
 
     state.goldBox = { window: 2, expiresTick: 100, rewardIndex: 0 };
     effects.sync(state, 0);
     const goldBox = scene.meshes.find((mesh) => mesh.name === 'active-gold-box');
     expect(goldBox?.isEnabled()).toBe(true);
     expect(goldBox?.metadata).toEqual({ goldBox: true });
+    expect(
+      scene.meshes.filter((mesh) => mesh.name.startsWith('active-gold-box-strap-')),
+    ).toHaveLength(2);
 
     const newRun = createGameState();
     effects.reset(newRun);
@@ -83,6 +101,7 @@ describe('createWindowEffects', () => {
     expect(preview?.isEnabled()).toBe(false);
     expect(goldBox?.isEnabled()).toBe(false);
     expect(glass[0]?.isEnabled()).toBe(true);
+    expect(glassStreaks.isEnabled()).toBe(true);
     expect(glass[1]?.isEnabled()).toBe(true);
     expect(ACTORS.effects.shards.count).toBeGreaterThan(0);
 

@@ -2,12 +2,13 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import { SCENE, WINDOW_COUNT, WORLD } from '../config';
+import { SCENE, WORLD } from '../config';
 import type { RenderMaterials } from './materials';
-import { mergeMeshes, sideYaw, wallToWorld } from './meshUtils';
+import { mergeMeshes } from './meshUtils';
 import { createRng } from './rng';
 
 const QUARTER = Math.PI / 2;
@@ -21,48 +22,78 @@ function angleFromWindowAxis(x: number, z: number): number {
 function addTree(
   scene: Scene,
   trunkMeshes: Mesh[],
-  foliageMeshes: Mesh[],
+  foliageMeshes: Mesh[][],
   treeIndex: number,
   x: number,
   z: number,
   height: number,
 ): void {
-  const trunkHeight = Math.min(SCENE.forest.trunkHeight, height * 0.3);
+  const forest = SCENE.forest;
+  const trunkHeight = Math.min(forest.trunkHeight, height * forest.trunkHeightScale);
   const trunk = CreateCylinder(
     `forest-trunk-${treeIndex}`,
-    { height: trunkHeight, diameterTop: 0.2, diameterBottom: 0.32, tessellation: 5 },
+    {
+      height: trunkHeight,
+      diameterTop: forest.trunkDiameterTop,
+      diameterBottom: forest.trunkDiameterBottom,
+      tessellation: forest.trunkTessellation,
+    },
     scene,
   );
   trunk.position.set(x, trunkHeight / 2, z);
   trunkMeshes.push(trunk);
 
-  const tiers = SCENE.forest.canopyTiers;
-  const tierHeight = (height * 0.74) / tiers;
+  const tiers = forest.canopyTiers;
+  const tierHeight = (height * forest.canopyHeightScale) / tiers;
   for (let tier = 0; tier < tiers; tier += 1) {
-    const coneHeight = height * (0.5 - tier * 0.06);
+    const coneHeight = height * (forest.canopyTierHeightScale - tier * forest.canopyTierHeightStep);
     const cone = CreateCylinder(
       `forest-foliage-${treeIndex}-${tier}`,
       {
         height: coneHeight,
-        diameterTop: 0,
-        diameterBottom: height * (0.5 - tier * 0.1),
-        tessellation: 6,
+        diameterTop: height * forest.canopyTopDiameterScale,
+        diameterBottom:
+          height * (forest.canopyBaseDiameterScale - tier * forest.canopyTierDiameterStep),
+        tessellation: forest.canopyTessellation,
       },
       scene,
     );
-    cone.position.set(x, height * 0.16 + tierHeight * tier + coneHeight / 2, z);
-    cone.rotation.y = treeIndex * 0.37 + tier;
-    foliageMeshes.push(cone);
+    cone.position.set(
+      x,
+      height * forest.canopyBaseYOffsetScale + tierHeight * tier + coneHeight / 2,
+      z,
+    );
+    cone.rotation.y = treeIndex * forest.canopyTreeTwist + tier * forest.canopyTierTwist;
+    const layerMeshes = foliageMeshes[tier];
+    if (!layerMeshes) throw new RangeError(`Unknown fir canopy tier: ${tier}`);
+    layerMeshes.push(cone);
   }
 }
 
 export function createOutside(scene: Scene, materials: RenderMaterials): void {
   scene.clearColor = Color4.FromHexString(`${SCENE.palette.sky}ff`);
-  scene.fogMode = Scene.FOGMODE_EXP2;
+  scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = Color3.FromHexString(SCENE.fog.color);
-  scene.fogDensity = SCENE.fog.density;
+  scene.fogStart = SCENE.fog.start;
+  scene.fogEnd = SCENE.fog.end;
 
   const forest = SCENE.forest;
+  const skyMaterial = new StandardMaterial('outside-night-sky-material', scene);
+  skyMaterial.diffuseColor = Color3.FromHexString(SCENE.palette.nightSky);
+  skyMaterial.emissiveColor = Color3.FromHexString(SCENE.palette.nightSky);
+  skyMaterial.specularColor = Color3.Black();
+  skyMaterial.disableLighting = true;
+  skyMaterial.backFaceCulling = false;
+  skyMaterial.disableDepthWrite = true;
+  skyMaterial.fogEnabled = false;
+  const sky = CreateBox('outside-night-sky', { size: forest.skySize }, scene);
+  sky.position.y = forest.skyHeight;
+  sky.material = skyMaterial;
+  sky.isPickable = false;
+  sky.infiniteDistance = true;
+  sky.applyFog = false;
+  sky.freezeWorldMatrix();
+
   const groundSize = forest.maxRadius * 2 + WORLD.cabinSize;
   const ground = CreateGround(
     'outside-ground',
@@ -76,7 +107,7 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
 
   const random = createRng(forest.seed);
   const trunkMeshes: Mesh[] = [];
-  const foliageMeshes: Mesh[] = [];
+  const foliageMeshes: Mesh[][] = Array.from({ length: forest.canopyTiers }, (): Mesh[] => []);
   const radiusRange = forest.maxRadius - forest.minRadius;
   let treeIndex = 0;
 
@@ -101,28 +132,13 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
   const trunks = mergeMeshes('layered-fir-trunks', trunkMeshes, materials.treeTrunk);
   trunks.isPickable = false;
   trunks.freezeWorldMatrix();
-  const foliage = mergeMeshes('layered-fir-canopies', foliageMeshes, materials.treeFoliage);
-  foliage.isPickable = false;
-  foliage.freezeWorldMatrix();
-
-  const fogPlanes: Mesh[] = [];
-  const groundFog = SCENE.groundFog;
-  for (let side = 0; side < WINDOW_COUNT; side += 1) {
-    for (const [layer, offset] of groundFog.offsets.entries()) {
-      const world = wallToWorld(0, WORLD.wallPlane + offset, side);
-      const plane = CreatePlane(
-        `corridor-ground-fog-${side}-${layer}`,
-        { width: groundFog.width * (1 + layer * 0.35), height: groundFog.height },
-        scene,
-      );
-      plane.position.set(world.x, groundFog.centerY, world.z);
-      plane.rotation.y = sideYaw(side);
-      fogPlanes.push(plane);
-    }
+  for (const [layer, meshes] of foliageMeshes.entries()) {
+    const material = materials.treeFoliageLayers[layer];
+    if (!material) throw new RangeError(`Unknown fir canopy material: ${layer}`);
+    const foliage = mergeMeshes(`layered-fir-canopy-${layer}`, meshes, material);
+    foliage.isPickable = false;
+    foliage.freezeWorldMatrix();
   }
-  const fog = mergeMeshes('corridor-ground-fog', fogPlanes, materials.groundFog);
-  fog.isPickable = false;
-  fog.freezeWorldMatrix();
 
   const moon = CreateDisc(
     'outside-moon',

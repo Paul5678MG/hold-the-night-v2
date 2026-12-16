@@ -1,6 +1,7 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -9,7 +10,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { ACTORS, ENEMIES, MAX_ALIVE, PLAYER, WORLD } from '../config';
 import type { Enemy, EnemyKind, GameEvent, GameState, WindowId } from '../simulation/types';
-import type { DebugAimPart } from './runLoop';
+import type { DebugAimPart, StageOffset } from './runLoop';
 import { windowYaw } from './look';
 import { zombiePose, type ZombiePose } from './zombiePose';
 
@@ -18,10 +19,15 @@ interface RigNodes {
   pelvis: TransformNode;
   torso: TransformNode;
   head: TransformNode;
+  jaw: TransformNode;
   leftArm: TransformNode;
   rightArm: TransformNode;
+  leftElbow: TransformNode;
+  rightElbow: TransformNode;
   leftLeg: TransformNode;
   rightLeg: TransformNode;
+  leftKnee: TransformNode;
+  rightKnee: TransformNode;
 }
 
 interface ZombieRig extends RigNodes {
@@ -29,6 +35,8 @@ interface ZombieRig extends RigNodes {
   headParts: InstancedMesh[];
   bodyParts: InstancedMesh[];
   cloth: InstancedMesh[];
+  contactShadow: InstancedMesh;
+  bruteShoulderPads: InstancedMesh[];
   enemyId: number | null;
   kind: EnemyKind | null;
   lastEnemy: Enemy | null;
@@ -49,7 +57,11 @@ export interface ZombieViews {
     state: GameState,
     window: WindowId,
     part: DebugAimPart,
+    enemyId?: number,
   ): { yaw: number; pitch: number } | null;
+  setStageOffset(offsetY: number): void;
+  setStageDepthOffset(offsetZ: number): void;
+  setStageEnemyOffsets(offsets: ReadonlyMap<number, StageOffset>): void;
   dispose(): void;
 }
 
@@ -59,6 +71,8 @@ interface ZombieSources {
   hair: Mesh;
   eyes: Mesh;
   teeth: Mesh;
+  details: Mesh;
+  shadow: Mesh;
   materials: StandardMaterial[];
 }
 
@@ -89,14 +103,19 @@ function makeSource(scene: Scene, name: string, material: StandardMaterial): Mes
   return source;
 }
 
+function colorBuffer(hex: string): Color4 {
+  const color = Color3.FromHexString(hex);
+  return new Color4(color.r, color.g, color.b, 1);
+}
+
 function createSources(scene: Scene): ZombieSources {
   const skinMaterial = makeMaterial(scene, 'zombie-skin-material', ACTORS.zombie.skin);
   skinMaterial.emissiveColor = Color3.FromHexString(ACTORS.zombie.skinEmissive);
   addRimLight(skinMaterial);
   const clothMaterial = makeMaterial(scene, 'zombie-cloth-material', '#ffffff');
-  clothMaterial.diffuseColor = new Color3(1, 1, 1).scale(ACTORS.zombie.clothBoost);
   clothMaterial.emissiveColor = Color3.FromHexString(ACTORS.zombie.clothEmissive);
   addRimLight(clothMaterial);
+  const detailsMaterial = makeMaterial(scene, 'zombie-details-material', '#ffffff');
   const hairMaterial = makeMaterial(scene, 'zombie-hair-material', ACTORS.zombie.hair);
   const teethMaterial = makeMaterial(scene, 'zombie-teeth-material', ACTORS.zombie.teeth);
   const eyeMaterial = makeMaterial(scene, 'zombie-eye-material', ACTORS.zombie.eyes);
@@ -108,9 +127,29 @@ function createSources(scene: Scene): ZombieSources {
   cloth.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
   cloth.instancedBuffers ??= {};
   cloth.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
+  const details = makeSource(scene, 'zombie-details-source', detailsMaterial);
+  details.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
+  details.instancedBuffers ??= {};
+  details.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
   const hair = makeSource(scene, 'zombie-hair-source', hairMaterial);
   const eyes = makeSource(scene, 'zombie-eyes-source', eyeMaterial);
   const teeth = makeSource(scene, 'zombie-teeth-source', teethMaterial);
+  const shadowMaterial = makeMaterial(
+    scene,
+    'zombie-contact-shadow-material',
+    ACTORS.zombie.rig.shadow.color,
+  );
+  shadowMaterial.disableLighting = true;
+  shadowMaterial.alpha = ACTORS.zombie.rig.shadow.alpha;
+  shadowMaterial.backFaceCulling = false;
+  const shadow = CreateDisc(
+    'zombie-contact-shadow-source',
+    { radius: ACTORS.zombie.rig.shadow.radius, tessellation: 16 },
+    scene,
+  );
+  shadow.material = shadowMaterial;
+  shadow.isPickable = false;
+  shadow.isVisible = false;
 
   return {
     skin,
@@ -118,7 +157,17 @@ function createSources(scene: Scene): ZombieSources {
     hair,
     eyes,
     teeth,
-    materials: [skinMaterial, clothMaterial, hairMaterial, eyeMaterial, teethMaterial],
+    details,
+    shadow,
+    materials: [
+      skinMaterial,
+      clothMaterial,
+      detailsMaterial,
+      hairMaterial,
+      eyeMaterial,
+      teethMaterial,
+      shadowMaterial,
+    ],
   };
 }
 
@@ -137,137 +186,304 @@ function makePart(
   return instance;
 }
 
+function makeColoredPart(
+  source: Mesh,
+  parent: TransformNode,
+  name: string,
+  size: { width: number; height: number; depth: number },
+  position: { x?: number; y?: number; z?: number },
+  color: string,
+): InstancedMesh {
+  const instance = makePart(source, parent, name, size, position);
+  instance.instancedBuffers ??= {};
+  instance.instancedBuffers[VertexBuffer.ColorKind] = colorBuffer(color);
+  return instance;
+}
+
 function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieRig {
   const spec = ACTORS.zombie.rig;
   const root = new TransformNode(`zombie-rig-${index}`, scene);
   const pelvis = new TransformNode(`zombie-${index}-pelvis`, scene);
   pelvis.parent = root;
-  pelvis.position.y = spec.pelvis.y;
+  pelvis.position.y = spec.hip.y;
   const torso = new TransformNode(`zombie-${index}-torso`, scene);
-  torso.parent = pelvis;
-  torso.position.y = spec.torso.y;
+  torso.parent = root;
+  torso.position.y = spec.chestY;
   const head = new TransformNode(`zombie-${index}-head`, scene);
   head.parent = torso;
   head.position.y = spec.head.y;
-  const leftArm = new TransformNode(`zombie-${index}-left-arm`, scene);
-  leftArm.parent = torso;
-  leftArm.position.set(-spec.arm.offsetX, spec.arm.offsetY, 0);
-  const rightArm = new TransformNode(`zombie-${index}-right-arm`, scene);
-  rightArm.parent = torso;
-  rightArm.position.set(spec.arm.offsetX, spec.arm.offsetY, 0);
-  const leftLeg = new TransformNode(`zombie-${index}-left-leg`, scene);
-  leftLeg.parent = pelvis;
-  leftLeg.position.set(-spec.leg.offsetX, spec.leg.offsetY, 0);
-  const rightLeg = new TransformNode(`zombie-${index}-right-leg`, scene);
-  rightLeg.parent = pelvis;
-  rightLeg.position.set(spec.leg.offsetX, spec.leg.offsetY, 0);
+  const jaw = new TransformNode(`zombie-${index}-jaw`, scene);
+  jaw.parent = head;
+  jaw.position.set(0, spec.jaw.y, spec.jaw.z);
 
-  const pelvisCloth = makePart(sources.cloth, pelvis, `zombie-${index}-pelvis-cloth`, spec.pelvis);
-  const torsoCloth = makePart(sources.cloth, torso, `zombie-${index}-torso-mesh`, spec.torso);
-  const bodyParts: InstancedMesh[] = [
-    pelvisCloth,
-    torsoCloth,
-    makePart(sources.skin, leftArm, `zombie-${index}-left-arm-mesh`, spec.arm, {
-      y: -spec.arm.height / 2,
-    }),
-    makePart(sources.skin, rightArm, `zombie-${index}-right-arm-mesh`, spec.arm, {
-      y: -spec.arm.height / 2,
-    }),
-    makePart(sources.skin, leftLeg, `zombie-${index}-left-leg-mesh`, spec.leg, {
-      y: -spec.leg.height / 2,
-    }),
-    makePart(sources.skin, rightLeg, `zombie-${index}-right-leg-mesh`, spec.leg, {
-      y: -spec.leg.height / 2,
-    }),
-  ];
-  const headMesh = makePart(sources.skin, head, `zombie-${index}-head-mesh`, {
-    width: spec.head.width,
-    height: spec.head.height,
-    depth: spec.head.depth,
+  const allParts: InstancedMesh[] = [];
+  const bodyParts: InstancedMesh[] = [];
+  const headParts: InstancedMesh[] = [];
+  const cloth: InstancedMesh[] = [];
+  const bruteShoulderPads: InstancedMesh[] = [];
+  const addBody = (part: InstancedMesh): InstancedMesh => {
+    allParts.push(part);
+    bodyParts.push(part);
+    return part;
+  };
+  const addHead = (part: InstancedMesh): InstancedMesh => {
+    allParts.push(part);
+    headParts.push(part);
+    return part;
+  };
+  const addCloth = (part: InstancedMesh): InstancedMesh => {
+    cloth.push(part);
+    return addBody(part);
+  };
+  const makeBodyDetail = (
+    parent: TransformNode,
+    name: string,
+    size: { width: number; height: number; depth: number },
+    position: { x?: number; y?: number; z?: number },
+    color: string,
+  ): InstancedMesh =>
+    addBody(
+      makeColoredPart(sources.details, parent, `zombie-${index}-${name}`, size, position, color),
+    );
+  const makeHeadDetail = (
+    parent: TransformNode,
+    name: string,
+    size: { width: number; height: number; depth: number },
+    position: { x?: number; y?: number; z?: number },
+    color: string,
+  ): InstancedMesh =>
+    addHead(
+      makeColoredPart(sources.details, parent, `zombie-${index}-${name}`, size, position, color),
+    );
+
+  const torsoMesh = makePart(sources.cloth, torso, `zombie-${index}-torso-mesh`, spec.torso, {
+    y: spec.torso.y,
   });
-  const hairMesh = makePart(
-    sources.hair,
-    head,
-    `zombie-${index}-hair-mesh`,
-    {
-      width: spec.hair.width,
-      height: spec.hair.height,
-      depth: spec.hair.depth,
-    },
-    { y: spec.hair.y },
+  addCloth(torsoMesh);
+
+  makeBodyDetail(pelvis, 'belt', spec.belt, {}, spec.belt.color);
+  for (const [ragIndex, rag] of spec.beltRags.entries()) {
+    makeBodyDetail(
+      pelvis,
+      `belt-rag-${ragIndex}`,
+      { width: rag.width, height: rag.height, depth: spec.belt.depth },
+      { x: rag.x, y: -spec.belt.height / 2 - rag.height / 2 },
+      rag.color,
+    );
+  }
+  for (const [index, position] of spec.lapel.positions.entries()) {
+    makeBodyDetail(torso, `lapel-${index}`, spec.lapel, position, spec.lapel.color);
+  }
+  for (const position of spec.pocket.positions) {
+    const side = position.x < 0 ? 'left' : 'right';
+    makeBodyDetail(torso, `${side}-pocket`, spec.pocket, position, spec.pocket.color);
+    makeBodyDetail(
+      torso,
+      `${side}-pocket-flap`,
+      spec.pocketFlap,
+      {
+        x: position.x,
+        y: position.y + spec.pocket.height / 2 + spec.pocketFlap.height / 2,
+        z: position.z - spec.pocket.depth / 2 - spec.pocketFlap.depth / 2,
+      },
+      spec.pocketFlap.color,
+    );
+  }
+  const strap = makeBodyDetail(
+    torso,
+    'strap',
+    spec.strap,
+    { x: spec.strap.x, y: spec.strap.y, z: spec.strap.z },
+    spec.strap.color,
   );
-  const leftEye = makePart(sources.eyes, head, `zombie-${index}-left-eye`, spec.eye, {
-    x: -spec.eye.offsetX,
-    y: spec.eye.y,
-    z: spec.eye.z,
-  });
-  const rightEye = makePart(sources.eyes, head, `zombie-${index}-right-eye`, spec.eye, {
-    x: spec.eye.offsetX,
-    y: spec.eye.y,
-    z: spec.eye.z,
-  });
+  strap.rotation.z = spec.strap.angle;
+  makeBodyDetail(
+    torso,
+    'buckle',
+    spec.buckle,
+    { x: spec.buckle.x, y: spec.buckle.y, z: spec.buckle.z },
+    spec.buckle.color,
+  );
 
-  const headDetails: InstancedMesh[] = [
-    makePart(sources.skin, head, `zombie-${index}-brow`, spec.brow, {
-      y: spec.brow.y,
-      z: spec.brow.z,
+  const headMesh = addHead(makePart(sources.skin, head, `zombie-${index}-head-mesh`, spec.head));
+  addHead(makePart(sources.hair, head, `zombie-${index}-hair-mesh`, spec.hair, { y: spec.hair.y }));
+  const leftEye = addHead(
+    makePart(sources.eyes, head, `zombie-${index}-left-eye`, spec.eye, {
+      x: -spec.eye.offsetX,
+      y: spec.eye.y,
+      z: spec.eye.z,
     }),
-    makePart(sources.hair, head, `zombie-${index}-mouth`, spec.mouth, {
-      y: spec.mouth.y,
-      z: spec.mouth.z,
+  );
+  leftEye.rotation.z = spec.eye.tilt;
+  const rightEye = addHead(
+    makePart(sources.eyes, head, `zombie-${index}-right-eye`, spec.eye, {
+      x: spec.eye.offsetX,
+      y: spec.eye.y,
+      z: spec.eye.z,
     }),
-  ];
-  for (const [toothIndex, x] of spec.tooth.offsets.entries()) {
-    headDetails.push(
-      makePart(sources.teeth, head, `zombie-${index}-tooth-${toothIndex}`, spec.tooth, {
+  );
+  rightEye.rotation.z = -spec.eye.tilt;
+  const nose = makeHeadDetail(
+    head,
+    'nose',
+    spec.nose,
+    { y: spec.nose.y, z: spec.nose.z },
+    spec.nose.color,
+  );
+  for (const [side, sign] of [
+    ['left', -1],
+    ['right', 1],
+  ] as const) {
+    const ear = makeHeadDetail(
+      head,
+      `${side}-ear`,
+      spec.ear,
+      { x: sign * spec.ear.offsetX, y: spec.ear.y, z: spec.ear.z },
+      spec.ear.color,
+    );
+    void ear;
+    const brow = makeHeadDetail(
+      head,
+      `${side}-brow`,
+      spec.brow,
+      { x: sign * spec.brow.offsetX, y: spec.brow.y, z: spec.brow.z },
+      spec.brow.color,
+    );
+    brow.rotation.z = sign * spec.brow.tilt;
+  }
+  void headMesh;
+  void nose;
+  makeHeadDetail(jaw, 'jaw-mesh', spec.jaw, { y: spec.jaw.meshY }, spec.jaw.color);
+  makeHeadDetail(jaw, 'mouth', spec.mouth, { y: spec.mouth.y, z: spec.mouth.z }, spec.mouth.color);
+  for (const [toothIndex, x] of spec.tooth.xOffsets.entries()) {
+    addHead(
+      makePart(sources.teeth, jaw, `zombie-${index}-tooth-${toothIndex}`, spec.tooth, {
         x,
         y: spec.mouth.y + spec.mouth.height / 2 - spec.tooth.height / 2,
-        z: spec.mouth.z - 0.012,
+        z: spec.mouth.z - spec.mouth.depth / 2 - spec.tooth.depth / 2,
       }),
     );
   }
-  for (const [spikeIndex, spike] of spec.hairSpikes.entries()) {
-    const part = makePart(
-      sources.hair,
-      head,
-      `zombie-${index}-hair-spike-${spikeIndex}`,
-      { width: 0.1, height: spike.height, depth: 0.12 },
-      { x: spike.x, y: spec.hair.y + spike.height / 2, z: spike.z },
+  for (const [tuftIndex, tuft] of spec.hairTufts.entries()) {
+    const tuftPart = addHead(
+      makePart(sources.hair, head, `zombie-${index}-hair-tuft-${tuftIndex}`, tuft, {
+        x: tuft.x,
+        y: tuft.y,
+        z: tuft.z,
+      }),
     );
-    part.rotation.z = spike.roll;
-    headDetails.push(part);
+    tuftPart.rotation.z = tuft.roll;
   }
 
-  const bodyDetails: InstancedMesh[] = [];
-  const sleeves: InstancedMesh[] = [];
-  for (const [side, arm] of [
-    ['left', leftArm],
-    ['right', rightArm],
-  ] as const) {
-    const sleeve = makePart(sources.cloth, arm, `zombie-${index}-${side}-sleeve`, spec.sleeve, {
-      y: -spec.sleeve.height / 2 + 0.02,
-    });
-    sleeves.push(sleeve);
-    bodyDetails.push(sleeve);
+  const makeArm = (
+    side: 'left' | 'right',
+    sign: -1 | 1,
+  ): { shoulder: TransformNode; elbow: TransformNode } => {
+    const shoulder = new TransformNode(`zombie-${index}-${side}-arm`, scene);
+    shoulder.parent = torso;
+    shoulder.position.set(sign * spec.shoulder.offsetX, spec.shoulder.y, 0);
+    const elbow = new TransformNode(`zombie-${index}-${side}-elbow`, scene);
+    elbow.parent = shoulder;
+    elbow.position.y = -spec.elbowDrop;
+    addCloth(
+      makePart(sources.cloth, shoulder, `zombie-${index}-${side}-upper-arm`, spec.upperArm, {
+        y: -spec.upperArm.height / 2,
+      }),
+    );
+    makeBodyDetail(
+      elbow,
+      `${side}-forearm`,
+      spec.forearm,
+      { y: -spec.forearm.height / 2 },
+      spec.forearm.color,
+    );
+    makeBodyDetail(
+      elbow,
+      `${side}-wrist-wrap`,
+      spec.wristWrap,
+      { y: -spec.forearm.height + spec.wristWrap.height / 2 },
+      spec.wristWrap.color,
+    );
+    makeBodyDetail(
+      elbow,
+      `${side}-hand`,
+      spec.hand,
+      { y: -spec.forearm.height - spec.hand.height / 2, z: spec.hand.z },
+      spec.hand.color,
+    );
     for (const [fingerIndex, x] of spec.finger.offsets.entries()) {
-      bodyDetails.push(
-        makePart(sources.skin, arm, `zombie-${index}-${side}-finger-${fingerIndex}`, spec.finger, {
+      makeBodyDetail(
+        elbow,
+        `${side}-finger-${fingerIndex}`,
+        spec.finger,
+        {
           x,
-          y: -spec.arm.height - spec.finger.height / 2 + 0.03,
-        }),
+          y: -spec.forearm.height - spec.hand.height / 2 + spec.finger.y,
+          z: spec.hand.z + spec.finger.z,
+        },
+        spec.finger.color,
       );
     }
-  }
-  const rags: InstancedMesh[] = spec.rags.map((rag, ragIndex) =>
-    makePart(
-      sources.cloth,
-      torso,
-      `zombie-${index}-rag-${ragIndex}`,
-      { width: rag.width, height: rag.height, depth: spec.torso.depth + 0.01 },
-      { x: rag.x, y: -spec.torso.height / 2 - rag.height / 2 + 0.02 },
-    ),
-  );
-  bodyParts.push(...bodyDetails, ...rags);
+    const shoulderPad = makeBodyDetail(
+      shoulder,
+      `${side}-brute-shoulder-pad`,
+      spec.bruteShoulderPad,
+      {},
+      spec.bruteShoulderPad.color,
+    );
+    shoulderPad.setEnabled(false);
+    bruteShoulderPads.push(shoulderPad);
+    return { shoulder, elbow };
+  };
+  const leftArmParts = makeArm('left', -1);
+  const rightArmParts = makeArm('right', 1);
+
+  const makeLeg = (
+    side: 'left' | 'right',
+    sign: -1 | 1,
+  ): { leg: TransformNode; knee: TransformNode } => {
+    const leg = new TransformNode(`zombie-${index}-${side}-leg`, scene);
+    leg.parent = pelvis;
+    leg.position.x = sign * spec.hip.offsetX;
+    const knee = new TransformNode(`zombie-${index}-${side}-knee`, scene);
+    knee.parent = leg;
+    knee.position.y = -spec.kneeDrop;
+    makeBodyDetail(
+      leg,
+      `${side}-thigh`,
+      spec.thigh,
+      { y: -spec.thigh.height / 2 },
+      spec.thigh.color,
+    );
+    makeBodyDetail(knee, `${side}-shin`, spec.shin, { y: -spec.shin.height / 2 }, spec.shin.color);
+    makeBodyDetail(
+      knee,
+      `${side}-knee-patch`,
+      spec.kneePatch,
+      { y: spec.kneePatch.y, z: spec.kneePatch.z },
+      spec.kneePatch.color,
+    );
+    const bootY = -spec.hip.y + spec.boot.height / 2;
+    makeBodyDetail(leg, `${side}-boot`, spec.boot, { y: bootY, z: spec.boot.z }, spec.boot.color);
+    makeBodyDetail(
+      leg,
+      `${side}-boot-strap`,
+      spec.bootStrap,
+      { y: bootY + spec.bootStrap.y, z: spec.boot.z + spec.bootStrap.z },
+      spec.bootStrap.color,
+    );
+    return { leg, knee };
+  };
+  const leftLegParts = makeLeg('left', -1);
+  const rightLegParts = makeLeg('right', 1);
+
+  const contactShadow = sources.shadow.createInstance(`zombie-${index}-contact-shadow`);
+  contactShadow.parent = root;
+  contactShadow.position.y = spec.shadow.y;
+  contactShadow.rotation.x = Math.PI / 2;
+  contactShadow.isPickable = false;
+  contactShadow.setEnabled(false);
+  allParts.push(contactShadow);
   root.setEnabled(false);
 
   return {
@@ -275,14 +491,21 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
     pelvis,
     torso,
     head,
-    leftArm,
-    rightArm,
-    leftLeg,
-    rightLeg,
-    allParts: [...bodyParts, headMesh, hairMesh, leftEye, rightEye, ...headDetails],
-    headParts: [headMesh, hairMesh, leftEye, rightEye, ...headDetails],
+    jaw,
+    leftArm: leftArmParts.shoulder,
+    rightArm: rightArmParts.shoulder,
+    leftElbow: leftArmParts.elbow,
+    rightElbow: rightArmParts.elbow,
+    leftLeg: leftLegParts.leg,
+    rightLeg: rightLegParts.leg,
+    leftKnee: leftLegParts.knee,
+    rightKnee: rightLegParts.knee,
+    allParts,
+    headParts,
     bodyParts,
-    cloth: [pelvisCloth, torsoCloth, ...sleeves, ...rags],
+    cloth,
+    contactShadow,
+    bruteShoulderPads,
     enemyId: null,
     kind: null,
     lastEnemy: null,
@@ -320,6 +543,9 @@ export function createZombies(scene: Scene): ZombieViews {
   const rigs = Array.from({ length: MAX_ALIVE }, (_, index) => createRig(scene, sources, index));
   const rigByEnemyId = new Map<number, ZombieRig>();
   let previousEnemies = new Map<number, Enemy>();
+  let stageOffsetY = 0;
+  let stageOffsetZ = 0;
+  let stageEnemyOffsets = new Map<number, StageOffset>();
 
   const releaseRig = (rig: ZombieRig): void => {
     if (rig.enemyId !== null) rigByEnemyId.delete(rig.enemyId);
@@ -356,6 +582,10 @@ export function createZombies(scene: Scene): ZombieViews {
 
     const scale = ACTORS.zombie.scale[enemy.kind];
     rig.root.scaling.set(scale.x, scale.y, scale.z);
+    rig.torso.scaling.x = enemy.kind === 'brute' ? ACTORS.zombie.rig.bruteTorsoWidthScale : 1;
+    for (const shoulderPad of rig.bruteShoulderPads) {
+      shoulderPad.setEnabled(enemy.kind === 'brute');
+    }
     const clothColor = Color3.FromHexString(ENEMIES[enemy.kind].cloth);
     for (const cloth of rig.cloth) {
       cloth.instancedBuffers[VertexBuffer.ColorKind] = new Color4(
@@ -388,30 +618,48 @@ export function createZombies(scene: Scene): ZombieViews {
   ): void => {
     const pose: ZombiePose = zombiePose(enemy, lane, tick);
     const age = Math.max(0, stateTick - (rig.fallStartTick ?? stateTick));
-    const fallProgress = enemy.phase === 'dead' ? Math.min(1, age / ACTORS.effects.fallTicks) : 0;
     if (enemy.phase === 'dead') {
       const progressTimer = Math.min(ACTORS.effects.fallTicks, age);
       Object.assign(pose.joints, zombiePose({ ...enemy, timer: progressTimer }, lane, tick).joints);
     } else {
       const flinchLeft = rig.flinchUntilTick - stateTick;
       if (flinchLeft > 0) {
-        const progress = 1 - flinchLeft / ACTORS.effects.flinchTicks;
-        pose.joints.torso -= Math.sin(progress * Math.PI) * 0.32;
-        pose.joints.head += Math.sin(progress * Math.PI) * 0.18;
-        pose.joints.leftArm += Math.sin(progress * Math.PI) * 0.24;
-        pose.joints.rightArm -= Math.sin(progress * Math.PI) * 0.24;
+        const remaining = Math.min(1, flinchLeft / ACTORS.effects.flinchTicks);
+        const eased = remaining * remaining;
+        const hit = ACTORS.zombie.gait;
+        pose.joints.torso += hit.hitChestBack * eased;
+        pose.joints.head += hit.hitHeadBack * eased;
+        pose.joints.leftArm += hit.hitArmBack * eased;
+        pose.joints.rightArm += hit.hitArmBack * eased;
       }
     }
 
-    rig.root.position.set(pose.x, pose.y, pose.z);
-    rig.root.rotation.set(-fallProgress * (Math.PI / 2), pose.yaw, 0);
+    const enemyOffset = stageEnemyOffsets.get(enemy.id);
+    const offsetY = stageOffsetY + (enemyOffset?.y ?? 0);
+    const offsetZ = stageOffsetZ + (enemyOffset?.z ?? 0);
+    rig.root.position.set(pose.x, pose.y + offsetY, pose.z + offsetZ);
+    rig.root.rotation.set(0, pose.yaw, 0);
+    const scale = ACTORS.zombie.scale[enemy.kind];
+    rig.contactShadow.position.y = (ACTORS.zombie.rig.shadow.y - pose.y - offsetY) / scale.y;
+    rig.contactShadow.isVisible = true;
     rig.pelvis.rotation.x = pose.joints.pelvis;
     rig.torso.rotation.x = pose.joints.torso;
+    rig.torso.rotation.y = pose.joints.torsoTwist;
+    rig.torso.rotation.z = pose.joints.torsoRoll;
     rig.head.rotation.x = pose.joints.head;
+    rig.head.rotation.y = pose.joints.headYaw;
+    rig.head.rotation.z = pose.joints.headRoll;
+    rig.jaw.rotation.x = pose.joints.jaw;
     rig.leftArm.rotation.x = pose.joints.leftArm;
+    rig.leftArm.rotation.z = pose.joints.leftArmSpread;
     rig.rightArm.rotation.x = pose.joints.rightArm;
+    rig.rightArm.rotation.z = pose.joints.rightArmSpread;
+    rig.leftElbow.rotation.x = pose.joints.leftElbow;
+    rig.rightElbow.rotation.x = pose.joints.rightElbow;
     rig.leftLeg.rotation.x = pose.joints.leftLeg;
     rig.rightLeg.rotation.x = pose.joints.rightLeg;
+    rig.leftKnee.rotation.x = pose.joints.leftKnee;
+    rig.rightKnee.rotation.x = pose.joints.rightKnee;
   };
 
   const view: ZombieViews = {
@@ -440,6 +688,7 @@ export function createZombies(scene: Scene): ZombieViews {
           rig.fallUntilTick = state.tick + ACTORS.effects.fallTicks;
         }
         rig.root.setEnabled(true);
+        rig.contactShadow.setEnabled(enemy.phase === 'inside');
         setTargets(rig, enemy.id);
         const displayEnemy = interpolateEnemy(previous, enemy, alpha);
         if (displayEnemy.phase === 'dead') {
@@ -481,10 +730,13 @@ export function createZombies(scene: Scene): ZombieViews {
       }
     },
     reset: () => {
+      stageOffsetY = 0;
+      stageOffsetZ = 0;
+      stageEnemyOffsets.clear();
       previousEnemies.clear();
       for (const rig of rigs) releaseRig(rig);
     },
-    aimAt: (state, window, part) => {
+    aimAt: (state, window, part, enemyId) => {
       if (part === 'goldBox') {
         const active = state.goldBox?.window === window;
         if (!active) return null;
@@ -494,16 +746,41 @@ export function createZombies(scene: Scene): ZombieViews {
       }
       const queuedId = state.windows[window]?.queue[0];
       const enemy =
-        state.enemies.find((candidate) => candidate.id === queuedId) ??
-        state.enemies.find(
-          (candidate) => candidate.window === window && candidate.phase !== 'dead',
-        );
+        enemyId === undefined
+          ? (state.enemies.find((candidate) => candidate.id === queuedId) ??
+            state.enemies.find(
+              (candidate) => candidate.window === window && candidate.phase !== 'dead',
+            ))
+          : state.enemies.find(
+              (candidate) =>
+                candidate.id === enemyId &&
+                candidate.window === window &&
+                candidate.phase !== 'dead',
+            );
       if (!enemy) return null;
+      if (enemyId !== undefined) {
+        const rig = rigByEnemyId.get(enemy.id);
+        const targetPart = part === 'head' ? rig?.headParts[0] : rig?.bodyParts[1];
+        if (targetPart) {
+          targetPart.computeWorldMatrix(true);
+          const targetPosition = targetPart.getAbsolutePosition();
+          return worldLook(targetPosition.x, targetPosition.y, targetPosition.z);
+        }
+      }
       const lane = state.windows[window]?.queue.indexOf(enemy.id) ?? -1;
       const pose = zombiePose(enemy, lane >= 0 ? lane : 0, state.tick);
       const scale = ACTORS.zombie.scale[enemy.kind];
       const height = part === 'head' ? ACTORS.zombie.aim.headHeight : ACTORS.zombie.aim.bodyHeight;
       return worldLook(pose.x, pose.y + height * scale.y, pose.z);
+    },
+    setStageOffset: (offsetY) => {
+      stageOffsetY = offsetY;
+    },
+    setStageDepthOffset: (offsetZ) => {
+      stageOffsetZ = offsetZ;
+    },
+    setStageEnemyOffsets: (offsets) => {
+      stageEnemyOffsets = new Map(offsets);
     },
     dispose: () => {
       previousEnemies.clear();
@@ -515,6 +792,8 @@ export function createZombies(scene: Scene): ZombieViews {
         sources.hair,
         sources.eyes,
         sources.teeth,
+        sources.details,
+        sources.shadow,
       ]) {
         source.dispose(false, false);
       }

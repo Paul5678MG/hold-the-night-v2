@@ -38,16 +38,19 @@ async function advance(page: Page, ticks: number): Promise<void> {
  * Aims at a head, presses the left button, steps one tick and releases it, all in one page task.
  * The game clock runs on wall time, so a separate mouse click would let zombies move first.
  */
-async function aimAndFire(page: Page, windowId: WindowId): Promise<void> {
-  await page.evaluate((targetWindow) => {
-    if (!window.__htn) throw new Error('Debug hook is not available');
-    const canvas = document.getElementById('game-canvas');
-    if (!canvas) throw new Error('Canvas is not available');
-    window.__htn.aimAt(targetWindow, 'head');
-    canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
-    window.__htn.advance(1);
-    canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
-  }, windowId);
+async function aimAndFire(page: Page, windowId: WindowId, enemyId?: number): Promise<void> {
+  await page.evaluate(
+    ({ targetWindow, targetEnemyId }) => {
+      if (!window.__htn) throw new Error('Debug hook is not available');
+      const canvas = document.getElementById('game-canvas');
+      if (!canvas) throw new Error('Canvas is not available');
+      window.__htn.aimAt(targetWindow, 'head', targetEnemyId);
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+      window.__htn.advance(1);
+      canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+    },
+    { targetWindow: windowId, targetEnemyId: enemyId },
+  );
 }
 
 async function waitForBoardCountA(page: Page, boardCount: number): Promise<DebugSnapshot> {
@@ -162,7 +165,8 @@ test('keeps draw calls under 120 with three A zombies in view', async ({ page })
     const hook = window.__htn;
     const canvas = document.getElementById('game-canvas');
     if (!hook || !canvas) throw new Error('Debug hook is not available');
-    const reachable = ['queued', 'attacking', 'climbing', 'inside'];
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+    hook.aimAt(0, 'head');
     for (let step = 0; step < 2400; step += 1) {
       const current = hook.snapshot();
       if (!current || current.status !== 'running') break;
@@ -171,18 +175,23 @@ test('keeps draw calls under 120 with three A zombies in view', async ({ page })
       );
       if (waitingInA.length >= 3) break;
       const target = current.enemies.find(
-        (enemy) => enemy.window !== 0 && reachable.includes(enemy.phase),
+        (enemy) => enemy.window !== 0 && (enemy.phase === 'climbing' || enemy.phase === 'inside'),
       );
       const ready = current.player.reload === null && current.player.ammo > 0;
       if (target && ready) {
-        hook.aimAt(target.window, 'head');
+        canvas.dispatchEvent(new PointerEvent('pointerup', { button: 2, bubbles: true }));
+        hook.aimAt(target.window, 'head', target.id);
         canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
         hook.advance(1);
         canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+        hook.aimAt(0, 'head');
       } else {
+        hook.aimAt(0, 'head');
         hook.advance(1);
       }
     }
+    canvas.dispatchEvent(new PointerEvent('pointerup', { button: 2, bubbles: true }));
   });
   const state = await snapshot(page);
   const zombiesInA = state.enemies.filter((enemy) => enemy.window === 0 && enemy.phase !== 'dead');

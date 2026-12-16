@@ -1,7 +1,16 @@
-import { ACTORS, TICK_RATE, WINDOW_COUNT } from '../config';
+import { ACTORS, ENEMIES, SCENE, TICK_RATE, WEAPONS, WINDOW_COUNT, WORLD } from '../config';
 import { createGameState } from '../simulation/state';
 import { step } from '../simulation/step';
-import type { GameEvent, GameState, TickInput, WindowId } from '../simulation/types';
+import type {
+  Enemy,
+  EnemyKind,
+  EnemyPhase,
+  GameEvent,
+  GameState,
+  TickInput,
+  WeaponId,
+  WindowId,
+} from '../simulation/types';
 import { createShotResolver } from './aim';
 import type { InputBinding, MouseState } from './input';
 import type { LookState } from './look';
@@ -16,12 +25,26 @@ export interface FrameAdvance {
   accumulatorMs: number;
 }
 
+export interface StageOffset {
+  y: number;
+  z: number;
+}
+
 export interface SceneViews {
   beforeStep(state: GameState): void;
   sync(state: GameState, interpolation: number): void;
   handleEvents(events: readonly GameEvent[], state: GameState): void;
   reset(state: GameState): void;
-  aimAt?(state: GameState, window: WindowId, part: DebugAimPart): LookState | null;
+  aimAt?(
+    state: GameState,
+    window: WindowId,
+    part: DebugAimPart,
+    enemyId?: number,
+  ): LookState | null;
+  setVisible?(visible: boolean): void;
+  setStageOffset?(offsetY: number): void;
+  setStageDepthOffset?(offsetZ: number): void;
+  setStageEnemyOffsets?(offsets: ReadonlyMap<number, StageOffset>): void;
   dispose?(): void;
 }
 
@@ -31,18 +54,43 @@ export function combineSceneViews(views: readonly SceneViews[]): SceneViews {
     sync: (state, interpolation) => views.forEach((view) => view.sync(state, interpolation)),
     handleEvents: (events, state) => views.forEach((view) => view.handleEvents(events, state)),
     reset: (state) => views.forEach((view) => view.reset(state)),
-    aimAt: (state, window, part) => {
+    aimAt: (state, window, part, enemyId) => {
       for (const view of views) {
-        const look = view.aimAt?.(state, window, part);
+        const look = view.aimAt?.(state, window, part, enemyId);
         if (look) return look;
       }
       return null;
     },
+    setVisible: (visible) => views.forEach((view) => view.setVisible?.(visible)),
+    setStageOffset: (offsetY) => views.forEach((view) => view.setStageOffset?.(offsetY)),
+    setStageDepthOffset: (offsetZ) => views.forEach((view) => view.setStageDepthOffset?.(offsetZ)),
+    setStageEnemyOffsets: (offsets) =>
+      views.forEach((view) => view.setStageEnemyOffsets?.(offsets)),
     dispose: () => views.forEach((view) => view.dispose?.()),
   };
 }
 
 export type DebugAimPart = 'head' | 'body' | 'goldBox';
+
+export type DebugScenario =
+  | 'zombie-walker'
+  | 'zombie-runner'
+  | 'zombie-brute'
+  | 'zombie-at-boards'
+  | 'zombie-climbing'
+  | 'weapon-sentinel'
+  | 'weapon-sentinel-firing'
+  | 'weapon-reloading'
+  | 'weapon-arc-rifle'
+  | 'weapon-arc-rifle-firing'
+  | 'weapon-breaker'
+  | 'weapon-breaker-firing'
+  | 'window-board-fall'
+  | 'window-shards'
+  | 'window-repair-preview'
+  | 'window-glass'
+  | 'gold-box'
+  | 'draw-call-stress';
 
 export interface DebugSnapshot {
   captured: boolean;
@@ -59,7 +107,39 @@ export interface DebugSnapshot {
 export interface DebugHook {
   advance(ticks: number): void;
   snapshot(): DebugSnapshot | null;
-  aimAt(window: WindowId, part: DebugAimPart): void;
+  aimAt(window: WindowId, part: DebugAimPart, enemyId?: number): void;
+  stage(scenario: DebugScenario): void;
+}
+
+function stagedEnemy(
+  state: GameState,
+  kind: EnemyKind,
+  phase: EnemyPhase,
+  distance: number,
+  timer: number,
+  laneIndex?: number,
+): Enemy {
+  const id = state.nextEnemyId;
+  state.nextEnemyId += 1;
+  const enemy: Enemy = {
+    id,
+    kind,
+    window: 0,
+    wave: 1,
+    phase,
+    hp: ENEMIES[kind].hp,
+    distance,
+    timer,
+  };
+  state.enemies.push(enemy);
+  const window = state.windows[0];
+  if (!window) throw new RangeError('Window A is not available');
+  const targetLane = laneIndex ?? window.queue.length;
+  while (window.queue.length < targetLane) {
+    window.queue.push(-id - window.queue.length - 1);
+  }
+  window.queue.push(id);
+  return enemy;
 }
 
 export interface RunLoopHooks {
@@ -91,6 +171,10 @@ export function advanceFrameTime(accumulatorMs: number, deltaMs: number): FrameA
   };
 }
 
+export function frameDeltaForRun(deltaMs: number, ignoreFrameDelta: boolean): number {
+  return ignoreFrameDelta ? 0 : deltaMs;
+}
+
 export function tickInputsForFrame(
   mouse: MouseState,
   ticks: number,
@@ -118,6 +202,7 @@ export function createRunLoop(
 ): RunLoop {
   let state: GameState | null = null;
   let accumulatorMs = 0;
+  let ignoreNextFrameDelta = false;
   let lastBoards: number[] = [];
   let eventsSeen: GameEvent[] = [];
   const resolve = createShotResolver(renderer.scene, renderer.camera);
@@ -144,8 +229,12 @@ export function createRunLoop(
   const startRun = (): void => {
     state = createGameState();
     accumulatorMs = 0;
+    ignoreNextFrameDelta = true;
     lastBoards = [];
     eventsSeen = [];
+    views.setStageOffset?.(0);
+    views.setStageDepthOffset?.(0);
+    views.setStageEnemyOffsets?.(new Map());
     views.reset(state);
     syncState(0);
   };
@@ -153,6 +242,7 @@ export function createRunLoop(
   const clear = (): void => {
     state = createGameState();
     accumulatorMs = 0;
+    ignoreNextFrameDelta = false;
     lastBoards = [];
     eventsSeen = [];
     views.reset(state);
@@ -187,6 +277,215 @@ export function createRunLoop(
     syncState(0);
   };
 
+  const stage = (scenario: DebugScenario): void => {
+    const staged = createGameState();
+    staged.tick = 300;
+    if (scenario === 'zombie-walker') staged.tick = SCENE.staging.walkerTick;
+    if (scenario === 'zombie-runner') staged.tick = SCENE.staging.runnerTick;
+    if (scenario === 'zombie-brute') staged.tick = SCENE.staging.bruteTick;
+    staged.status = 'survived';
+    staged.schedule = [];
+    staged.scheduleIndex = 0;
+    staged.pending = [];
+    for (const window of staged.windows) {
+      window.boards = 3;
+      window.queue = [];
+      window.incident = null;
+    }
+    const windowA = staged.windows[0];
+    if (!windowA) throw new RangeError('Window A is not available');
+
+    let shot: WeaponId | null = null;
+    let windowEvent: GameEvent | null = null;
+    let advanceTicks = 0;
+    const selectWeapon = (weapon: WeaponId): void => {
+      staged.player.weapon = weapon;
+      staged.player.ammo = WEAPONS[weapon].magazine;
+    };
+
+    switch (scenario) {
+      case 'zombie-walker':
+        windowA.boards = 0;
+        stagedEnemy(
+          staged,
+          'walker',
+          'inside',
+          SCENE.staging.walkerDistance,
+          26,
+          SCENE.staging.centerLane,
+        );
+        break;
+      case 'zombie-runner':
+        windowA.boards = 0;
+        stagedEnemy(
+          staged,
+          'runner',
+          'walking',
+          SCENE.staging.runnerDistance,
+          26,
+          SCENE.staging.centerLane,
+        );
+        break;
+      case 'zombie-brute':
+        windowA.boards = 0;
+        stagedEnemy(
+          staged,
+          'brute',
+          'inside',
+          SCENE.staging.bruteDistance,
+          26,
+          SCENE.staging.centerLane,
+        );
+        break;
+      case 'zombie-at-boards': {
+        windowA.boards = 2;
+        stagedEnemy(
+          staged,
+          'walker',
+          'attacking',
+          SCENE.staging.boardDistance,
+          SCENE.staging.boardTimer,
+          SCENE.staging.centerLane,
+        );
+        stagedEnemy(staged, 'runner', 'inside', SCENE.staging.boardSecondaryDistance, 0);
+        break;
+      }
+      case 'zombie-climbing':
+        windowA.boards = 0;
+        stagedEnemy(
+          staged,
+          'walker',
+          'climbing',
+          WORLD.waitZ,
+          SCENE.staging.climbTimer,
+          SCENE.staging.centerLane,
+        );
+        break;
+      case 'weapon-sentinel':
+        selectWeapon('sentinel');
+        break;
+      case 'weapon-sentinel-firing':
+        selectWeapon('sentinel');
+        shot = 'sentinel';
+        break;
+      case 'weapon-reloading':
+        selectWeapon('sentinel');
+        staged.player.reload = 32;
+        break;
+      case 'weapon-arc-rifle':
+        selectWeapon('arc');
+        break;
+      case 'weapon-arc-rifle-firing':
+        selectWeapon('arc');
+        shot = 'arc';
+        break;
+      case 'weapon-breaker':
+        selectWeapon('breaker');
+        break;
+      case 'weapon-breaker-firing':
+        selectWeapon('breaker');
+        shot = 'breaker';
+        break;
+      case 'window-board-fall': {
+        windowA.boards = 2;
+        const enemy = stagedEnemy(
+          staged,
+          'walker',
+          'attacking',
+          WORLD.waitZ,
+          45,
+          SCENE.staging.centerLane,
+        );
+        windowEvent = { type: 'BoardBroken', window: 0, boards: 2, enemyId: enemy.id };
+        advanceTicks = 16;
+        break;
+      }
+      case 'window-shards': {
+        windowA.boards = 0;
+        const enemy = stagedEnemy(
+          staged,
+          'walker',
+          'climbing',
+          WORLD.waitZ,
+          39,
+          SCENE.staging.centerLane,
+        );
+        windowEvent = { type: 'BoardBroken', window: 0, boards: 0, enemyId: enemy.id };
+        advanceTicks = 16;
+        break;
+      }
+      case 'window-repair-preview':
+        windowA.boards = 2;
+        staged.player.repair = { window: 0, progress: 36 };
+        break;
+      case 'window-glass':
+        break;
+      case 'gold-box':
+        staged.goldBox = { window: 0, expiresTick: staged.tick + 720, rewardIndex: 0 };
+        break;
+      case 'draw-call-stress':
+        for (let index = 0; index < 8; index += 1) {
+          stagedEnemy(staged, 'walker', 'inside', 2.8 + (index % 3) * 0.12, index * 9);
+        }
+        break;
+      default: {
+        const neverScenario: never = scenario;
+        throw new RangeError(`Unknown debug scenario: ${neverScenario}`);
+      }
+    }
+
+    state = staged;
+    accumulatorMs = 0;
+    lastBoards = [];
+    eventsSeen = [];
+    views.setVisible?.(!scenario.startsWith('zombie-'));
+    views.reset(staged);
+    const centeredPose =
+      scenario === 'zombie-walker' || scenario === 'zombie-runner' || scenario === 'zombie-brute';
+    const climbingPose = scenario === 'zombie-climbing';
+    const boardPose = scenario === 'zombie-at-boards';
+    const centeredOffsetY =
+      scenario === 'zombie-walker'
+        ? SCENE.staging.walkerOffsetY
+        : scenario === 'zombie-runner'
+          ? SCENE.staging.runnerOffsetY
+          : scenario === 'zombie-brute'
+            ? SCENE.staging.bruteOffsetY
+            : 0;
+    views.setStageOffset?.(
+      centeredPose ? centeredOffsetY : climbingPose ? SCENE.staging.climbOffsetY : 0,
+    );
+    views.setStageDepthOffset?.(climbingPose ? SCENE.staging.climbOffsetZ : 0);
+    const enemyOffsets = new Map<number, StageOffset>();
+    if (boardPose) {
+      const attacker = staged.enemies[0];
+      if (attacker) {
+        enemyOffsets.set(attacker.id, {
+          y: SCENE.staging.boardOffsetY,
+          z: SCENE.staging.boardDepthOffset,
+        });
+      }
+    }
+    views.setStageEnemyOffsets?.(enemyOffsets);
+    const combatReference = scenario === 'zombie-at-boards' || scenario === 'zombie-climbing';
+    const weaponReference =
+      scenario.startsWith('weapon-') || scenario.startsWith('window-') || scenario === 'gold-box';
+    input.setLook({
+      yaw: windowYaw(0),
+      pitch: weaponReference
+        ? SCENE.staging.weaponPitch
+        : combatReference
+          ? SCENE.staging.combatPitch
+          : SCENE.staging.cameraPitch,
+    });
+    syncBoards();
+    if (scenario === 'window-glass') renderer.setBoards(0, 0);
+    if (shot) views.handleEvents([{ type: 'Shot', weapon: shot }], staged);
+    if (windowEvent) views.handleEvents([windowEvent], staged);
+    staged.tick += advanceTicks;
+    syncState(0);
+  };
+
   const debugHook: DebugHook = {
     advance,
     snapshot: () => {
@@ -210,11 +509,12 @@ export function createRunLoop(
         eventsSeen: eventsSeen.map((event) => ({ ...event })),
       };
     },
-    aimAt: (window, part) => {
+    aimAt: (window, part, enemyId) => {
       if (!WINDOW_IDS.includes(window)) throw new RangeError(`Unknown window index: ${window}`);
-      const look = state ? views.aimAt?.(state, window, part) : null;
+      const look = state ? views.aimAt?.(state, window, part, enemyId) : null;
       input.setLook(look ?? { yaw: windowYaw(window), pitch: 0 });
     },
+    stage,
   };
 
   const installDebugHook = (): void => {
@@ -231,7 +531,11 @@ export function createRunLoop(
     const mouse = input.read();
     if (!state) return;
 
-    const advanceTime = advanceFrameTime(accumulatorMs, deltaMs);
+    const advanceTime = advanceFrameTime(
+      accumulatorMs,
+      frameDeltaForRun(deltaMs, ignoreNextFrameDelta),
+    );
+    ignoreNextFrameDelta = false;
     accumulatorMs = advanceTime.accumulatorMs;
     const look = input.getLook();
     const window = mouse.right ? lookedWindow(look.yaw, look.pitch) : null;

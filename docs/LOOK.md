@@ -57,3 +57,46 @@ Parented to the camera at (0.153, -0.128, 0.367), turned -0.19 in yaw. Overall a
 - Repair preview: the translucent board `#ffe2a3`, alpha 0.5, slides from 0.6 below into place as progress grows.
 - Gold box: 0.62 cube `#ffa43c`, emissive, two dark straps, bobbing 0.09 and turning slowly.
 - Glass: alpha 0.065, with pairs of slanted light streaks near both top corners.
+
+## Cabin
+Wall-local coordinates: x to the right, y up, z towards the wall, wall plane at z 7. Colours are before lighting.
+- **Wall planks:** 16 rows, 0.35 high with a 0.01 gap, full width, no vertical joints. Colours picked at random from `#855137`, `#986343`, `#764831`, `#945c40`, `#82553f`. This reddish brown is what the v2 is missing: its walls read yellow.
+- **Floor:** planks 0.35 wide running one way through the whole room, in the repeating order `#71513e`, `#523f39`, `#664b39`, `#564239`. No short offset planks. Not grey.
+- **Plank shading:** soft grain along the board, a few round knots, darker thin joints, darker towards the posts and under the top beam.
+- **Posts:** 0.28 x 5.4 x 0.34 at x ±1.6 approx. (beside the window), ±3.1, ±5.8, ±6.74, `#49302a`, with a thin light edge `#88634d` and metal bands `#343236` at y 0.32 and 4.47.
+- **Horizontal beams:** y 0.15, 3.86 and 4.95, 0.3 high, `#56382c`. Diagonal braces `#684536`.
+- **Window header and sill:** 3.6 x 0.18 x 0.68, `#9b6544`, with a light front strip 3.63 x 0.04 `#c99667`.
+- **Letter sign:** 0.72 x 0.83 at y 3.65, `#242326`, brass frame `#c68c4a`, letter `#ffce82` made of 3 x 5 blocks.
+- **Crates:** three cubes of 0.98, two below and one on top, at x 4.05 and 5.07, y 0.51 and 1.51, z 6. Body `#604432`, frame 0.1 wide and one diagonal `#986843`. They must look like closed cubes, not loose planks.
+- **Door:** at x -4.45, 2.52 x 3.2, planks `#896048` and `#774934`, iron `#282a2e`, crossed boards `#9c663d`.
+- **Map:** at (-2.25, 2.14), frame 1.11 x 1.34 `#392622`, parchment `#b69d6d`, red trail `#8b3023`.
+- **Lantern:** at (2.36, 2.34, 6.2), glowing body 0.28 x 0.54 `#ffb940`, dark frame `#332422`. Flags `#b24522` and `#487578`.
+- **Light on the wood:** multiply each colour by (0.42, 0.47, 0.62) plus (1.65, 0.84, 0.29) x G, plus (0.22, 0.53, 0.87) / (1 + m²). G = 1 / (0.42 + 0.45 d²), with d the distance to (2.36, 2.34, 6.12) and m the distance to (0, 2.3, 6.6). Then add (0.25, 0.092, 0.008) x G². The lantern flickers about 3 %.
+- **Moonlight on the floor:** wide blue stripes, colour added (0.09, 0.22, 0.38), about 2.3 to 3.2 wide, fading out between 3.3 and 5.3 from the wall, crossed by soft darker bars.
+- **Sky:** from `#3d87ba` at the horizon to `#091836` high up, with a glowing moon at (-1.35, 4.28), radius 0.64. Pale blue mist at the bottom, two dark fir masses at the sides.
+
+## Weapon parts
+Position (x, y, z) and size, in the weapon's own space; z grows towards the muzzle, the player sees the back.
+
+| Part | Position | Size | Colour |
+|---|---|---|---|
+| Frame | 0, -0.021, 0.06 | 0.075 x 0.052 x 0.196 | dark |
+| Slide | 0, 0.012, 0.074 | 0.082 x 0.053 x 0.234 | shell |
+| Slide top | 0, 0.038, 0.065 | 0.048 x 0.009 x 0.21 | light |
+| Back plate | 0, 0.015, -0.045 | 0.074 x 0.05 x 0.017 | dark |
+| Back screen | 0, 0.009, -0.054 | 0.047 x 0.019 x 0.005 | cyan |
+| Back plate sides | ±0.03, 0.013, -0.056 | 0.012 x 0.042 x 0.006 | shell |
+| Gold line over screen | 0, 0.029, -0.055 | 0.032 x 0.004 x 0.004 | gold |
+| Rear sights, with cyan dots | ±0.028, 0.046, -0.028 | 0.016 x 0.019 x 0.029 | dark |
+| Front sight | 0, 0.05, 0.165 | 0.01 x 0.018 x 0.017 | cyan |
+| Muzzle band | 0, 0.015, 0.154 | 0.085 x 0.06 x 0.053 | gold |
+| Side line | ±0.042, 0.017, 0.077 | 0.005 x 0.009 x 0.084 | gold |
+| Side vents, four | ±0.042, 0.012, -0.026 to 0.016 | 0.006 x 0.036 x 0.007 | dark |
+| Grip, pitched -0.37 | 0.018, -0.124, -0.081 | 0.105 x 0.103 x 0.233 | `#263743` |
+| Strap, pitched -0.37 | 0.006, -0.106, -0.029 | 0.108 x 0.11 x 0.046 | `#785335` |
+| Glove | 0, -0.069, 0.019 | 0.082 x 0.081 x 0.114 | `#293440` |
+| Upgrade block | 0, 0, 0.24 | 0.095 x 0.09 x 0.17 | per weapon |
+| Upgrade fins | ±0.052, 0.026, 0.221 | 0.014 x 0.064 x 0.155 | per weapon |
+| Arc Rifle crest | 0, 0.052, 0.216 | 0.038 x 0.023 x 0.159 | dark |
+
+Breaker fins are 2.5 times wider and 0.6 times as tall.

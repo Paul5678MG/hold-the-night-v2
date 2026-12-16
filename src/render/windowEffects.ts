@@ -5,9 +5,9 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { ACTORS, SCENE, SCORING, WORLD } from '../config';
+import { ACTORS, SCENE, SCORING, WINDOW_LABELS, WORLD } from '../config';
 import type { GameEvent, GameState, WindowId } from '../simulation/types';
 import type { SceneViews } from './runLoop';
 
@@ -67,6 +67,9 @@ export function createWindowEffects(
     return board;
   });
   const boardFlights: Array<BoardFlight | null> = WINDOW_IDS.map(() => null);
+  const glassStreaks = WINDOW_LABELS.map((label) =>
+    scene.getMeshByName(`window-${label}-glass-streaks`),
+  );
 
   const shardMaterial = transparentMaterial(
     scene,
@@ -121,17 +124,31 @@ export function createWindowEffects(
   preview.isPickable = false;
   preview.setEnabled(false);
 
+  const goldBoxRoot = new TransformNode('active-gold-box-root', scene);
+  goldBoxRoot.parent = roots[0] ?? null;
+  goldBoxRoot.setEnabled(false);
   const goldMaterial = new StandardMaterial('active-gold-box-material', scene);
   goldMaterial.diffuseColor = Color3.FromHexString(ACTORS.effects.goldBox.color);
   goldMaterial.emissiveColor = Color3.FromHexString(ACTORS.effects.goldBox.emissive);
   goldMaterial.specularColor = Color3.Black();
   goldMaterial.disableLighting = true;
   const goldBox = CreateBox('active-gold-box', ACTORS.effects.goldBox.size, scene);
-  goldBox.parent = roots[0] ?? null;
+  goldBox.parent = goldBoxRoot;
   goldBox.material = goldMaterial;
   goldBox.metadata = { goldBox: true };
   goldBox.isPickable = true;
-  goldBox.setEnabled(false);
+  const goldStrapMaterial = new StandardMaterial('active-gold-box-strap-material', scene);
+  goldStrapMaterial.diffuseColor = Color3.FromHexString(ACTORS.effects.goldBox.strapColor);
+  goldStrapMaterial.emissiveColor = Color3.FromHexString(ACTORS.effects.goldBox.strapColor);
+  goldStrapMaterial.specularColor = Color3.Black();
+  goldStrapMaterial.disableLighting = true;
+  for (const [index, strap] of ACTORS.effects.goldBox.straps.entries()) {
+    const mesh = CreateBox(`active-gold-box-strap-${index}`, strap.size, scene);
+    mesh.parent = goldBoxRoot;
+    mesh.position.set(strap.position.x, strap.position.y, strap.position.z);
+    mesh.material = goldStrapMaterial;
+    mesh.isPickable = false;
+  }
 
   const stopShards = (window: WindowId): void => {
     shardStartTicks[window] = -1;
@@ -143,8 +160,8 @@ export function createWindowEffects(
     const board = boardCopies[window];
     if (!flight || !board) return;
     const age = tick - flight.startTick;
-    if (age < 0 || age >= ACTORS.effects.boardFly.durationTicks) {
-      if (age >= ACTORS.effects.boardFly.durationTicks) {
+    if (age < 0 || age > ACTORS.effects.boardFly.durationTicks) {
+      if (age > ACTORS.effects.boardFly.durationTicks) {
         board.setEnabled(false);
         boardFlights[window] = null;
       }
@@ -171,7 +188,7 @@ export function createWindowEffects(
     if (!pool || !motions || startTick === undefined || startTick < 0) return;
     const age = tick - startTick;
     if (age < 0) return;
-    if (age >= ACTORS.effects.shards.durationTicks) {
+    if (age > ACTORS.effects.shards.durationTicks) {
       stopShards(window);
       return;
     }
@@ -222,7 +239,9 @@ export function createWindowEffects(
       const tick = Math.max(0, state.tick - 1 + interpolation);
       for (const window of WINDOW_IDS) {
         const windowState = state.windows[window];
-        glass[window]?.setEnabled((windowState?.boards ?? 0) > 0);
+        const glazed = (windowState?.boards ?? 0) > 0;
+        glass[window]?.setEnabled(glazed);
+        glassStreaks[window]?.setEnabled(glazed);
         syncBoardFlight(window, tick);
         syncShards(window, tick);
       }
@@ -235,9 +254,9 @@ export function createWindowEffects(
         preview.position.copyFrom(repairBoard.position);
         preview.rotation.copyFrom(repairBoard.rotation);
         const repairProgress = Math.max(0, repair.progress - 1 + interpolation);
-        previewMaterial.alpha =
-          (ACTORS.effects.previewAlpha * Math.min(SCORING.repairTicks, repairProgress)) /
-          SCORING.repairTicks;
+        const progress = Math.min(1, repairProgress / SCORING.repairTicks);
+        preview.position.y += ACTORS.effects.previewOffsetY * (1 - progress);
+        previewMaterial.alpha = ACTORS.effects.previewAlpha * progress;
         preview.setEnabled(true);
       } else {
         preview.setEnabled(false);
@@ -246,16 +265,16 @@ export function createWindowEffects(
       const activeGoldBox = state.goldBox;
       if (activeGoldBox) {
         const config = ACTORS.effects.goldBox;
-        goldBox.parent = roots[activeGoldBox.window] ?? null;
-        goldBox.position.set(
+        goldBoxRoot.parent = roots[activeGoldBox.window] ?? null;
+        goldBoxRoot.position.set(
           0,
           config.y + Math.sin((tick / config.bobPeriod) * Math.PI * 2) * config.bob,
           config.z,
         );
-        goldBox.rotation.y = Math.sin((tick / config.bobPeriod) * Math.PI * 2) * 0.08;
-        goldBox.setEnabled(true);
+        goldBoxRoot.rotation.y = tick * config.turnSpeed;
+        goldBoxRoot.setEnabled(true);
       } else {
-        goldBox.setEnabled(false);
+        goldBoxRoot.setEnabled(false);
       }
     },
     handleEvents: (events, state) => {
@@ -269,9 +288,11 @@ export function createWindowEffects(
       boardCopies.forEach((board) => board.setEnabled(false));
       for (const window of WINDOW_IDS) stopShards(window);
       preview.setEnabled(false);
-      goldBox.setEnabled(false);
+      goldBoxRoot.setEnabled(false);
       for (const window of WINDOW_IDS) {
-        glass[window]?.setEnabled((state.windows[window]?.boards ?? 0) > 0);
+        const glazed = (state.windows[window]?.boards ?? 0) > 0;
+        glass[window]?.setEnabled(glazed);
+        glassStreaks[window]?.setEnabled(glazed);
       }
     },
     dispose: () => {
@@ -279,10 +300,11 @@ export function createWindowEffects(
       shardPools.forEach((pool) => pool.forEach((shard) => shard.dispose(false, false)));
       shardSource.dispose(false, false);
       preview.dispose(false, false);
-      goldBox.dispose(false, false);
+      goldBoxRoot.dispose(false, false);
       shardMaterial.dispose(false, false);
       previewMaterial.dispose(false, false);
       goldMaterial.dispose(false, false);
+      goldStrapMaterial.dispose(false, false);
     },
   };
 }

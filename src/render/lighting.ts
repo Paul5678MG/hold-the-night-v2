@@ -97,7 +97,12 @@ export function createLighting(
   materials: RenderMaterials,
   windowRoots: TransformNode[],
 ): LightingSystem {
-  const fill = new HemisphericLight('cabin-fill-light', new Vector3(0, 1, 0), scene);
+  const fillDirection = SCENE.fill.direction;
+  const fill = new HemisphericLight(
+    'cabin-fill-light',
+    new Vector3(fillDirection.x, fillDirection.y, fillDirection.z),
+    scene,
+  );
   fill.intensity = SCENE.fill.intensity;
   fill.diffuse = Color3.FromHexString(SCENE.fill.diffuse);
   fill.groundColor = Color3.FromHexString(SCENE.fill.ground);
@@ -124,7 +129,7 @@ export function createLighting(
     const worldPosition = Vector3.TransformCoordinates(lanternLocal, root.computeWorldMatrix(true));
     const lantern = new PointLight(`lantern-light-${windowIndex}`, worldPosition, scene);
     lantern.diffuse = Color3.FromHexString(SCENE.lantern.color);
-    lantern.specular = Color3.FromHexString('#5a3a18');
+    lantern.specular = Color3.Black();
     lantern.intensity = SCENE.lantern.intensity;
     lantern.range = SCENE.lantern.range;
   }

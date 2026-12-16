@@ -17,11 +17,21 @@ export async function openGame(page: Page, query = 'debug=1'): Promise<void> {
   await expect(page.locator('#game-canvas[data-ready="true"]')).toBeVisible();
 }
 
-export async function startRun(page: Page): Promise<void> {
-  await page.locator('#start-sprint').click();
-  await expect
-    .poll(() => page.evaluate(() => window.__htn?.snapshot()?.status ?? null))
-    .toBe('running');
+export async function clickAndSnapshot(page: Page, selector: string): Promise<DebugSnapshot> {
+  const result = await page.evaluate((buttonSelector) => {
+    const button = document.querySelector<HTMLElement>(buttonSelector);
+    if (!button) throw new Error(`Button ${buttonSelector} is not available`);
+    button.click();
+    return window.__htn?.snapshot() ?? null;
+  }, selector);
+  if (!result) throw new Error('Debug snapshot is not available');
+  return result;
+}
+
+export async function startRun(page: Page): Promise<DebugSnapshot> {
+  const result = await clickAndSnapshot(page, '#start-sprint');
+  expect(result.status).toBe('running');
+  return result;
 }
 
 export async function snapshot(page: Page): Promise<DebugSnapshot> {
