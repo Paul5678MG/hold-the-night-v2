@@ -11,7 +11,7 @@ test('renders all four window views without browser errors', async ({ page }) =>
 
   for (const view of VIEWS) {
     const errorCount = browserErrors.length;
-    await page.goto(`/?view=${view}`);
+    await page.goto(`/?view=${view}&ui=0`);
     const canvas = page.locator('#game-canvas');
     await expect(canvas).toHaveAttribute('data-ready', 'true');
     await expect(canvas).toHaveAttribute('data-draw-calls', /\d+/);

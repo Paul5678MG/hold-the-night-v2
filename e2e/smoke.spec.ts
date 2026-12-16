@@ -22,7 +22,7 @@ test('caps the renderer backing resolution at 1.5 device pixels', async ({ page 
   expect(pixelRatio).toBeCloseTo(1.5, 1);
 });
 
-test('the first capture click starts the run without firing and debug is opt-in', async ({
+test('START SPRINT captures the mouse and starts the run without firing, and debug is opt-in', async ({
   page,
 }) => {
   await page.goto('/?view=A');
@@ -32,7 +32,7 @@ test('the first capture click starts the run without firing and debug is opt-in'
   await page.goto('/?view=A&debug=1');
   await expect(page.locator('#game-canvas[data-ready="true"]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__htn?.snapshot() === null)).toBe(true);
-  await page.mouse.click(640, 360);
+  await page.locator('#start-sprint').click();
   await expect
     .poll(() => page.evaluate(() => window.__htn?.snapshot()?.status ?? null))
     .toBe('running');

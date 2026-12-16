@@ -1,0 +1,193 @@
+/* Everything is sized in vh and vw, so the page fills any screen. Text never goes below 4vh,
+   which is 43 px on a 1080 px screen: readable from three metres. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+#board {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 2.4vh;
+  padding: 3vh 3.5vw;
+  background:
+    radial-gradient(ellipse at 20% 0%, rgb(255 179 80 / 0.1), transparent 55%),
+    linear-gradient(180deg, #0c1826 0%, var(--bg) 100%);
+}
+
+.lb-label {
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: 4.2vh;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lb-accent {
+  color: var(--accent);
+}
+
+.lb-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.lb-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 10vh;
+  font-weight: 400;
+  line-height: 0.95;
+  transform: skewX(var(--title-skew));
+  transform-origin: left bottom;
+}
+
+.lb-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6vh;
+}
+
+.lb-notice {
+  color: var(--danger);
+  font-size: 4vh;
+}
+
+.lb-main {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 3vw;
+  min-height: 0;
+}
+
+.lb-top,
+.lb-card {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 2vh 2vw;
+  background: rgb(11 22 36 / 0.92);
+  border-top: 0.5vh solid var(--accent);
+}
+
+.lb-top {
+  display: flex;
+  flex-direction: column;
+}
+
+.lb-head,
+.lb-row {
+  display: grid;
+  grid-template-columns: 8vh 1fr 22vh 16vh;
+  align-items: center;
+  column-gap: 1.5vw;
+}
+
+.lb-head {
+  padding-bottom: 1vh;
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--muted);
+}
+
+.lb-right {
+  text-align: right;
+}
+
+.lb-list {
+  display: grid;
+  flex: 1;
+  grid-template-rows: repeat(10, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lb-row {
+  min-height: 0;
+  border-bottom: 1px solid rgb(70 96 122 / 0.45);
+  font-size: 5vh;
+  font-weight: 700;
+}
+
+.lb-row.empty {
+  color: rgb(185 196 204 / 0.35);
+}
+
+.lb-row.first {
+  color: var(--accent);
+}
+
+.lb-row.fresh {
+  background: rgb(255 179 80 / 0.16);
+}
+
+.lb-rank {
+  color: var(--accent);
+  font-family: var(--font-label);
+  font-size: 4.4vh;
+}
+
+.lb-initials {
+  font-family: var(--font-label);
+  letter-spacing: 0.16em;
+}
+
+.lb-score,
+.lb-blocks {
+  text-align: right;
+}
+
+.lb-blocks {
+  color: var(--muted);
+  font-size: 4.4vh;
+}
+
+.lb-cards {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 2.4vh;
+  min-height: 0;
+}
+
+.lb-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.lb-card .lb-label {
+  color: var(--accent);
+}
+
+.lb-big {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: min(15vh, 9vw);
+  line-height: 1;
+  transform: skewX(var(--title-skew));
+  transform-origin: left bottom;
+}
+
+.lb-detail {
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: 4.4vh;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lb-card.fresh {
+  background: rgb(255 179 80 / 0.18);
+}

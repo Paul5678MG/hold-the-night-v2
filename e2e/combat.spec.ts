@@ -15,7 +15,7 @@ function collectBrowserErrors(page: Page): string[] {
 async function startDebugRun(page: Page): Promise<void> {
   await page.goto('/?view=A&debug=1');
   await expect(page.locator('#game-canvas[data-ready="true"]')).toBeVisible();
-  await page.mouse.click(640, 360);
+  await page.locator('#start-sprint').click();
   await expect
     .poll(() => page.evaluate(() => window.__htn?.snapshot()?.status ?? null))
     .toBe('running');
@@ -34,28 +34,20 @@ async function advance(page: Page, ticks: number): Promise<void> {
   }, ticks);
 }
 
-async function advanceTo(page: Page, tick: number): Promise<void> {
-  const current = await snapshot(page);
-  if (current.tick < tick) await advance(page, tick - current.tick);
-}
-
-async function fireAtHead(page: Page, windowId: WindowId): Promise<void> {
-  const initial = await snapshot(page);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await advance(page, 20);
-    const before = await snapshot(page);
-    await page.evaluate((targetWindow) => {
-      if (!window.__htn) throw new Error('Debug hook is not available');
-      window.__htn.aimAt(targetWindow, 'head');
-    }, windowId);
-    await page.mouse.click(640, 360);
-    await expect
-      .poll(() => page.evaluate(() => window.__htn?.snapshot()?.stats.shots ?? -1))
-      .toBe(before.stats.shots + 1);
-    const result = await snapshot(page);
-    if (result.stats.headshots > initial.stats.headshots) return;
-  }
-  throw new Error(`Could not register a headshot at window ${windowId}`);
+/**
+ * Aims at a head, presses the left button, steps one tick and releases it, all in one page task.
+ * The game clock runs on wall time, so a separate mouse click would let zombies move first.
+ */
+async function aimAndFire(page: Page, windowId: WindowId): Promise<void> {
+  await page.evaluate((targetWindow) => {
+    if (!window.__htn) throw new Error('Debug hook is not available');
+    const canvas = document.getElementById('game-canvas');
+    if (!canvas) throw new Error('Canvas is not available');
+    window.__htn.aimAt(targetWindow, 'head');
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    window.__htn.advance(1);
+    canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+  }, windowId);
 }
 
 async function waitForBoardCountA(page: Page, boardCount: number): Promise<DebugSnapshot> {
@@ -94,7 +86,7 @@ test('a centre-ray head shot damages and kills the first A zombie', async ({ pag
     ),
   ).toBe(true);
   await page.screenshot({ path: 'test-results/combat/combat-fire.png' });
-  await page.mouse.click(640, 360);
+  await aimAndFire(page, 0);
   await expect
     .poll(() => page.evaluate(() => window.__htn?.snapshot()?.stats.headshots ?? -1))
     .toBe(1);
@@ -166,21 +158,32 @@ test('keeps draw calls under 120 with three A zombies in view', async ({ page })
   const browserErrors = collectBrowserErrors(page);
   await startDebugRun(page);
 
-  const kills: Array<{ tick: number; window: WindowId }> = [
-    { tick: 560, window: 0 },
-    { tick: 585, window: 1 },
-    { tick: 610, window: 2 },
-    { tick: 730, window: 3 },
-    { tick: 870, window: 2 },
-    { tick: 1012, window: 3 },
-    { tick: 1297, window: 1 },
-  ];
-  for (const target of kills) {
-    await advanceTo(page, target.tick);
-    await fireAtHead(page, target.window);
-  }
-
-  await advanceTo(page, 2398);
+  await page.evaluate(() => {
+    const hook = window.__htn;
+    const canvas = document.getElementById('game-canvas');
+    if (!hook || !canvas) throw new Error('Debug hook is not available');
+    const reachable = ['queued', 'attacking', 'climbing', 'inside'];
+    for (let step = 0; step < 2400; step += 1) {
+      const current = hook.snapshot();
+      if (!current || current.status !== 'running') break;
+      const waitingInA = current.enemies.filter(
+        (enemy) => enemy.window === 0 && enemy.phase !== 'dead',
+      );
+      if (waitingInA.length >= 3) break;
+      const target = current.enemies.find(
+        (enemy) => enemy.window !== 0 && reachable.includes(enemy.phase),
+      );
+      const ready = current.player.reload === null && current.player.ammo > 0;
+      if (target && ready) {
+        hook.aimAt(target.window, 'head');
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+        hook.advance(1);
+        canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+      } else {
+        hook.advance(1);
+      }
+    }
+  });
   const state = await snapshot(page);
   const zombiesInA = state.enemies.filter((enemy) => enemy.window === 0 && enemy.phase !== 'dead');
   expect(state.status).toBe('running');

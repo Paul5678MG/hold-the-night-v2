@@ -18,6 +18,8 @@ export interface WeaponView {
   sync(state: GameState, interpolation: number): void;
   handleEvents(events: readonly GameEvent[], state: GameState): void;
   reset(state: GameState): void;
+  /** Hides the weapon outside a run, in the lobby and on the results. */
+  setVisible(visible: boolean): void;
   dispose(): void;
 }
 
@@ -86,6 +88,7 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
 
   let lastShotTick: number | null = null;
   let lastShotWeapon: WeaponId | null = null;
+  let visible = true;
 
   const sync = (state: GameState, interpolation: number): void => {
     const tick = Math.max(0, state.tick - 1 + interpolation);
@@ -93,7 +96,7 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     for (const weaponId of WEAPON_IDS) {
       const root = roots.get(weaponId);
       if (!root) continue;
-      root.setEnabled(weaponId === state.player.weapon);
+      root.setEnabled(visible && weaponId === state.player.weapon);
       if (weaponId === state.player.weapon) {
         root.position.set(pose.offset.x, pose.offset.y, pose.offset.z);
         root.rotation.set(config.pitch + pose.pitch, config.yaw, config.roll);
@@ -107,7 +110,7 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       pose.offset.z + Math.cos(config.yaw) * reach,
     );
     flash.rotation.set(config.pitch + pose.pitch, config.yaw, 0);
-    flash.setEnabled(pose.flash && !lowered && state.player.weapon === lastShotWeapon);
+    flash.setEnabled(visible && pose.flash && !lowered && state.player.weapon === lastShotWeapon);
   };
 
   return {
@@ -124,6 +127,12 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       lastShotTick = null;
       lastShotWeapon = null;
       sync(state, 0);
+    },
+    setVisible: (next) => {
+      visible = next;
+      if (next) return;
+      for (const root of roots.values()) root.setEnabled(false);
+      flash.setEnabled(false);
     },
     dispose: () => {
       for (const root of roots.values()) root.dispose(false, false);

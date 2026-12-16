@@ -62,9 +62,20 @@ export interface DebugHook {
   aimAt(window: WindowId, part: DebugAimPart): void;
 }
 
+export interface RunLoopHooks {
+  /** Events of one tick, right after the simulation stepped. */
+  onEvents?(events: readonly GameEvent[], state: GameState): void;
+  /** Once per frame while a run is loaded. */
+  onFrame?(state: GameState): void;
+  /** Once, on the tick the run ends. */
+  onRunEnd?(state: GameState): void;
+}
+
 export interface RunLoop {
   start(): void;
   startRun(): void;
+  /** Drops the run and shows the empty cabin again. */
+  clear(): void;
   frame(deltaMs: number): void;
   dispose(): void;
 }
@@ -99,7 +110,12 @@ export function tickInputsForFrame(
   });
 }
 
-export function createRunLoop(renderer: Renderer, input: InputBinding, views: SceneViews): RunLoop {
+export function createRunLoop(
+  renderer: Renderer,
+  input: InputBinding,
+  views: SceneViews,
+  hooks: RunLoopHooks = {},
+): RunLoop {
   let state: GameState | null = null;
   let accumulatorMs = 0;
   let lastBoards: number[] = [];
@@ -122,6 +138,7 @@ export function createRunLoop(renderer: Renderer, input: InputBinding, views: Sc
     if (!state) return;
     syncBoards();
     views.sync(state, interpolation);
+    hooks.onFrame?.(state);
   };
 
   const startRun = (): void => {
@@ -133,6 +150,17 @@ export function createRunLoop(renderer: Renderer, input: InputBinding, views: Sc
     syncState(0);
   };
 
+  const clear = (): void => {
+    state = createGameState();
+    accumulatorMs = 0;
+    lastBoards = [];
+    eventsSeen = [];
+    views.reset(state);
+    syncBoards();
+    views.sync(state, 0);
+    state = null;
+  };
+
   const tick = (tickInput: TickInput): void => {
     if (!state || state.status !== 'running') return;
     views.beforeStep(state);
@@ -141,6 +169,8 @@ export function createRunLoop(renderer: Renderer, input: InputBinding, views: Sc
     eventsSeen.push(...events);
     views.handleEvents(events, state);
     syncBoards();
+    hooks.onEvents?.(events, state);
+    if (events.some((event) => event.type === 'RunEnd')) hooks.onRunEnd?.(state);
   };
 
   const advance = (ticks: number): void => {
@@ -199,11 +229,6 @@ export function createRunLoop(renderer: Renderer, input: InputBinding, views: Sc
 
   const frame = (deltaMs: number): void => {
     const mouse = input.read();
-    if (state && state.status !== 'running' && mouse.leftEdge) {
-      startRun();
-      input.consumeEdge();
-      return;
-    }
     if (!state) return;
 
     const advanceTime = advanceFrameTime(accumulatorMs, deltaMs);
@@ -222,6 +247,7 @@ export function createRunLoop(renderer: Renderer, input: InputBinding, views: Sc
       installDebugHook();
     },
     startRun,
+    clear,
     frame,
     dispose: () => {
       renderer.setFrameCallback(null);

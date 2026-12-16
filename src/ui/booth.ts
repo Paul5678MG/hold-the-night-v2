@@ -1,0 +1,268 @@
+import './ui.css';
+import { cuesForTick, panFor } from '../audio/cues';
+import { createAudioEngine } from '../audio/engine';
+import type { CueCounts } from '../audio/engine';
+import { AUDIO, BOOTH, UI } from '../config';
+import { createBoardStore } from '../persistence/records';
+import { createSettingsStore } from '../persistence/settings';
+import { createBrowserStorage } from '../persistence/storage';
+import type { Settings } from '../persistence/types';
+import { createRenderer } from '../render/createRenderer';
+import { bindInput } from '../render/input';
+import { lookedWindow, parseView, windowYaw } from '../render/look';
+import { combineSceneViews, createRunLoop } from '../render/runLoop';
+import { createWeapon } from '../render/weapon';
+import { createWindowEffects } from '../render/windowEffects';
+import { createZombies } from '../render/zombies';
+import type { GameEvent, GameState } from '../simulation/types';
+import { el } from './dom';
+import { createBoothFlow } from './flow';
+import type { Phase } from './flow';
+import { buildHudView, flashesForTick } from './hudModel';
+import { createHud } from './hud';
+import { createLobby } from './lobby';
+import { createPause } from './pause';
+import { buildResultsView, recordLine, summarizeRun } from './resultsModel';
+import { createResults } from './results';
+import { createSettingsPanel } from './settingsPanel';
+import { applyTheme } from './theme';
+import { createVisitorSession } from './visitor';
+
+export interface BoothDebug {
+  /** Moves the booth clock forward, for the idle and resume timers. */
+  skipTime(ms: number): void;
+  snapshot(): {
+    phase: Phase;
+    settings: Settings;
+    sensitivity: number;
+    level: number;
+    cues: CueCounts;
+    storageHealthy: boolean;
+  };
+}
+
+declare global {
+  interface Window {
+    __htnBooth?: BoothDebug;
+  }
+}
+
+/** Wires the scene, the screens, the sound, the storage and the booth rules together. */
+export function startBooth(app: HTMLElement): void {
+  const params = new URLSearchParams(window.location.search);
+  applyTheme(document.documentElement);
+
+  const canvas = document.createElement('canvas');
+  canvas.id = 'game-canvas';
+  canvas.setAttribute('aria-label', 'Hold the Night game scene');
+  const uiRoot = el('div');
+  uiRoot.id = 'ui-root';
+  uiRoot.hidden = params.get('ui') === '0';
+  app.replaceChildren(canvas, uiRoot);
+
+  const view = parseView(window.location.search);
+  const runLook = { yaw: windowYaw(view ?? 0), pitch: 0 };
+  const lobbyLook = view === null ? { ...UI.lobby.look } : runLook;
+
+  let clockOffset = 0;
+  const now = (): number => performance.now() + clockOffset;
+
+  const storage = createBrowserStorage();
+  const settingsStore = createSettingsStore(storage);
+  const boards = createBoardStore(storage);
+  const audio = createAudioEngine();
+
+  const renderer = createRenderer(canvas, lobbyLook.yaw);
+  const weapon = createWeapon(renderer.scene, renderer.camera);
+  const views = combineSceneViews([
+    createZombies(renderer.scene),
+    weapon,
+    createWindowEffects(renderer.scene, renderer.windowRoots, renderer.boards, renderer.glass),
+  ]);
+
+  const lobby = createLobby({ onStart: beginRun, onSettings: openSettings });
+  const hud = createHud();
+  const results = createResults({
+    onSaveInitials: saveInitials,
+    onPlayAgain: beginRun,
+    onLobby: backToLobby,
+  });
+  const settingsPanel = createSettingsPanel({
+    onChange: (change) => void visitor.update(change),
+    onVolumeCommit: () => {
+      audio.unlock();
+      audio.play(AUDIO.previewCue, 0);
+    },
+    onClose: () => {
+      settingsPanel.hide();
+    },
+  });
+  const pause = createPause(resumeRun);
+  uiRoot.append(lobby.root, hud.root, results.root, settingsPanel.root, pause.root);
+
+  const input = bindInput(canvas, lobbyLook, renderer.setLook, onFocusLoss);
+  let lastHits = 0;
+  let currentRunId = '';
+  const runLoop = createRunLoop(renderer, input, views, {
+    onEvents: (events: readonly GameEvent[], state: GameState) => {
+      const gained = state.stats.hits - lastHits;
+      lastHits = state.stats.hits;
+      const { yaw } = input.getLook();
+      for (const request of cuesForTick(events, gained)) {
+        audio.play(request.cue, panFor(request.window, yaw));
+      }
+      for (const flash of flashesForTick(events, gained)) hud.flash(flash);
+    },
+    onFrame: (state) => {
+      const phase = flow.phase();
+      if (phase !== 'playing' && phase !== 'focusLost') return;
+      const look = input.getLook();
+      hud.update(buildHudView(state, look, lookedWindow(look.yaw, look.pitch)));
+    },
+    onRunEnd: (state) => endRun(state),
+  });
+
+  const visitor = createVisitorSession(settingsStore, (settings) => {
+    audio.setVolume(settings.volume);
+    audio.setMuted(settings.muted);
+    input.setSensitivity(settings.sensitivity);
+    settingsPanel.sync(settings);
+  });
+
+  const flow = createBoothFlow(
+    {
+      onAbandon: () => {
+        input.release();
+        runLoop.clear();
+      },
+      onIdleReset: () => {
+        input.release();
+        runLoop.clear();
+        visitor.reset();
+        showLobby();
+      },
+    },
+    now(),
+  );
+
+  function showLobby(): void {
+    weapon.setVisible(false);
+    hud.hide();
+    results.hide();
+    pause.hide();
+    settingsPanel.hide();
+    lobby.show();
+    lobby.setBoard(boards.load());
+    lobby.setStorageWarning(!boards.healthy());
+    input.setLook(lobbyLook);
+  }
+
+  function beginRun(): void {
+    if (!flow.start(now())) return;
+    audio.unlock();
+    lobby.hide();
+    results.hide();
+    settingsPanel.hide();
+    pause.hide();
+    input.setLook(runLook);
+    lastHits = 0;
+    weapon.setVisible(true);
+    runLoop.startRun();
+    hud.show();
+    input.capture();
+  }
+
+  function endRun(state: GameState): void {
+    flow.runEnded(now());
+    input.release();
+    weapon.setVisible(false);
+    hud.hide();
+    pause.hide();
+    const saved = boards.saveRun(summarizeRun(state));
+    currentRunId = saved.record.id;
+    visitor.recordScore(state.score);
+    results.show(
+      buildResultsView(state),
+      recordLine({
+        score: state.score,
+        personalBest: visitor.personalBest(),
+        previousBest: saved.previousBest,
+        place: saved.place,
+        saved: boards.healthy(),
+      }),
+    );
+  }
+
+  function saveInitials(initials: string): void {
+    const board = boards.setInitials(currentRunId, initials);
+    const entry = board.last?.id === currentRunId ? board.last : null;
+    results.setSaved(`Saved as ${entry?.initials ?? initials}`);
+  }
+
+  function backToLobby(): void {
+    flow.toLobby(now());
+    runLoop.clear();
+    showLobby();
+  }
+
+  function openSettings(): void {
+    settingsPanel.show(visitor.settings());
+  }
+
+  function onFocusLoss(): void {
+    if (flow.phase() !== 'playing') return;
+    flow.focusLost(now());
+    pause.setSeconds(flow.resumeSecondsLeft(now()));
+    pause.show();
+  }
+
+  function resumeRun(): void {
+    if (!flow.resume(now())) return;
+    pause.hide();
+    audio.unlock();
+    input.capture();
+  }
+
+  const markActivity = (): void => flow.activity(now());
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const) {
+    document.addEventListener(type, markActivity, { passive: true });
+  }
+
+  const watcher = window.setInterval(() => {
+    flow.tick(now());
+    if (flow.phase() === 'focusLost') pause.setSeconds(flow.resumeSecondsLeft(now()));
+  }, BOOTH.watchIntervalMs);
+
+  showLobby();
+  runLoop.start();
+
+  if (params.get('debug') === '1') {
+    window.__htnBooth = {
+      skipTime: (ms) => {
+        clockOffset += ms;
+        flow.tick(now());
+      },
+      snapshot: () => ({
+        phase: flow.phase(),
+        settings: visitor.settings(),
+        sensitivity: input.getSensitivity(),
+        level: audio.level(),
+        cues: audio.counts(),
+        storageHealthy: boards.healthy(),
+      }),
+    };
+  }
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      window.clearInterval(watcher);
+      input.dispose();
+      runLoop.dispose();
+      views.dispose?.();
+      audio.dispose();
+      renderer.dispose();
+    },
+    { once: true },
+  );
+}

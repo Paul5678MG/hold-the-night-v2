@@ -14,6 +14,13 @@ export interface InputBinding {
   consumeEdge(): void;
   getLook(): LookState;
   setLook(state: LookState): void;
+  /** Takes the mouse. Call from the click on a button, so the click itself never fires. */
+  capture(): void;
+  /** Gives the mouse back and clears every button. Does not call `onFocusLoss`. */
+  release(): void;
+  /** Multiplier on the base look sensitivity. */
+  setSensitivity(multiplier: number): void;
+  getSensitivity(): number;
   dispose(): void;
 }
 
@@ -21,7 +28,7 @@ export function bindInput(
   canvas: HTMLCanvasElement,
   initialLook: LookState,
   onLook: (state: LookState) => void,
-  onFirstCapture: () => void,
+  onFocusLoss: () => void,
 ): InputBinding {
   let look = { ...initialLook };
   let captured = false;
@@ -29,6 +36,7 @@ export function bindInput(
   let left = false;
   let leftEdge = false;
   let right = false;
+  let sensitivity = 1;
 
   const clearButtons = (): void => {
     left = false;
@@ -45,16 +53,27 @@ export function bindInput(
     }
   };
 
-  const handlePointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 && event.button !== 2) return;
-    if (!captured) {
-      captured = true;
-      clearButtons();
-      onFirstCapture();
-      void requestLock();
-      return;
-    }
+  const capture = (): void => {
+    captured = true;
+    clearButtons();
+    void requestLock();
+  };
 
+  const release = (): void => {
+    captured = false;
+    clearButtons();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  };
+
+  /** Focus left the page, the tab or the pointer lock: clear all input at once. */
+  const loseFocus = (): void => {
+    if (!captured) return;
+    release();
+    onFocusLoss();
+  };
+
+  const handlePointerDown = (event: PointerEvent): void => {
+    if (!captured || (event.button !== 0 && event.button !== 2)) return;
     if (document.pointerLockElement !== canvas) void requestLock();
     if (event.button === 0) {
       if (!left) leftEdge = true;
@@ -70,15 +89,19 @@ export function bindInput(
   };
 
   const handleMouseMove = (event: MouseEvent): void => {
-    if (document.pointerLockElement !== canvas) return;
-    look = applyLook(look, event.movementX, event.movementY, SCENE.look.sensitivity);
+    if (!captured || document.pointerLockElement !== canvas) return;
+    look = applyLook(look, event.movementX, event.movementY, SCENE.look.sensitivity * sensitivity);
     onLook({ ...look });
   };
 
   const handlePointerLockChange = (): void => {
     const locked = document.pointerLockElement === canvas;
-    if (pointerLocked && !locked) clearButtons();
+    const lost = pointerLocked && !locked;
     pointerLocked = locked;
+    if (lost) loseFocus();
+  };
+  const handleVisibility = (): void => {
+    if (document.visibilityState === 'hidden') loseFocus();
   };
   const handleContextMenu = (event: MouseEvent): void => event.preventDefault();
 
@@ -86,6 +109,8 @@ export function bindInput(
   document.addEventListener('pointerup', handlePointerUp);
   document.addEventListener('mousemove', handleMouseMove);
   document.addEventListener('pointerlockchange', handlePointerLockChange);
+  document.addEventListener('visibilitychange', handleVisibility);
+  window.addEventListener('blur', loseFocus);
   canvas.addEventListener('contextmenu', handleContextMenu);
   document.addEventListener('contextmenu', handleContextMenu);
 
@@ -99,11 +124,19 @@ export function bindInput(
       look = { ...state };
       onLook({ ...look });
     },
+    capture,
+    release,
+    setSensitivity: (multiplier) => {
+      sensitivity = multiplier;
+    },
+    getSensitivity: () => sensitivity,
     dispose: () => {
       canvas.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('pointerlockchange', handlePointerLockChange);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', loseFocus);
       canvas.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('contextmenu', handleContextMenu);
       clearButtons();
