@@ -1,8 +1,8 @@
 # HOLD THE NIGHT · Game specification
 
-First-person arcade survival for an event booth. The player stands in a wooden cabin at night with four windows (A, B, C, D) and holds it against zombies until the timer ends. Mouse only. One run lasts at most 135 seconds.
+First-person arcade survival for an event booth. The player stands in a wooden cabin at night with four windows (A, B, C, D) and holds it against zombies until the timer ends. The main mode, Sprint, is mouse only and lasts at most 135 seconds. Free Move is a second mode with WASD.
 
-Look and layout references: [lobby](reference/lobby.png), [window attack](reference/attack.png), [zombie inside](reference/inside.png), [placing wood](reference/repair.png), [results](reference/results.png). Match their mood, composition, palette and UI. The repair image comes from an older build: use it only for the translucent board preview and the window, and ignore its HUD and "WASD" label. Origin of this design: [PROVENANCE.md](PROVENANCE.md).
+Look and layout references: [lobby](reference/lobby.png), [window attack](reference/attack.png), [zombie inside](reference/inside.png), [placing wood](reference/repair.png), [results](reference/results.png). Match their mood, composition, palette and UI. The repair image comes from an older build: use it only for the translucent board preview and the window, and ignore its HUD and "WASD" label. Measurements of models, light and motion: [LOOK.md](LOOK.md), with close images in `reference/detail/`. The result should look and play the same as those references. Origin of this design: [PROVENANCE.md](PROVENANCE.md).
 
 ## 1. Stack
 
@@ -13,7 +13,7 @@ Vite, strict TypeScript, Babylon.js (`@babylonjs/core`, modular imports, WebGL 2
 | `src/config` | All tuning numbers |
 | `src/simulation` | Rules at a fixed 60 ticks per second. No DOM, no Babylon, no clock, no `Math.random` |
 | `src/render` | Babylon scene, models, aiming rays |
-| `src/ui` | Lobby, HUD, results, initials |
+| `src/ui` | Lobby, HUD, results, nickname |
 | `src/audio` | Sound effects |
 | `src/persistence` | Local records and settings |
 | `src/leaderboard` | Second screen |
@@ -31,7 +31,7 @@ Keep `main.ts` small: it only wires modules together.
 ## 3. Rules
 
 ### Player
-100 HP. Fixed position, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty.
+100 HP. Fixed position in Sprint, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty.
 
 | Weapon | Damage | Magazine | Ticks between shots | Reload ticks | Notes |
 |---|---|---|---|---|---|
@@ -80,11 +80,21 @@ At the end of blocks 1 to 4 a gold box appears in window (wave - 1) mod 4 for 12
 - **Incident:** starts when a window loses a board and no incident is open there. Closed by finishing a repair there or killing an enemy outside at that window. An entry closes it as missed.
 - **Reaction:** median time from start to response. **Awareness:** answered / total incidents. Show `N/A` with no data.
 
+### Free Move
+A second mode. Everything not listed here is the same as in Sprint, and Sprint must not change.
+- 170 s, so five blocks of 34 s. The spawn spacing uses (34 - 8). Windows start with two boards.
+- WASD or the arrow keys walk at 3.55 m/s relative to the view. Diagonals are not faster. The position is limited to 5.04 m from the centre on each axis. The simulation owns the position.
+- Wood can be placed only within 3.5 m of the centre of that window, measured on the floor. Further away the help text says GET CLOSER.
+- Enemies inside chase the player, stop at 1.36 m and attack.
+- Aiming and the danger arrow use the player's position.
+- It has its own records and its own live board, `/leaderboard/?roam`.
+
 ## 4. Screens
 
-- **Lobby:** title HOLD THE / NIGHT, "135 seconds. Four windows. One record.", START SPRINT, the two mouse controls, local top 10, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **Lobby:** title HOLD THE / NIGHT, "135 seconds. Four windows. One record.", START SPRINT, the two mouse controls, FREE MOVE · WASD as a second, smaller button, local top 10, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
 - **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon and ammo at the bottom; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
-- **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then three initials chosen with the mouse, save, play again.
+- **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then a nickname, save, play again.
+- **Nickname:** 2 to 12 letters, digits, spaces, "-" or "_", typed with the keyboard. A ready-made one such as GUEST-042 is already filled in, so a mouse-only player saves with one click. Trimmed, always shown as plain text, checked against a short built-in list of offensive words, and never carried over to the next visitor. Typing never triggers game keys. Older records with initials still load.
 - **Live board** at `/leaderboard/`: top 10, record and last score, updates by itself on a second monitor in the same browser profile.
 
 Style: background `#09121c`, text `#fcf4df`, accent `#ffb350`, danger `#ff6540`, HP `#89ecca`, ammo `#67d7ee`. Title in Impact, skewed -6 degrees. Labels in bold monospace capitals. Flat dark panels with a 3 px accent line on top.
@@ -108,4 +118,4 @@ Low-poly boxes, warm lantern inside against cold blue moonlight outside. No gore
 
 ## 7. Out of scope
 
-Shop, accounts, backend, online ranking, multiplayer, extra maps, runtime AI. Endless and WASD modes are not part of this version.
+Shop, accounts, backend, online ranking, multiplayer, extra maps, runtime AI. The Endless mode is not part of this version.

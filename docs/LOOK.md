@@ -1,0 +1,59 @@
+# Look and motion sheet
+
+Measurements of the earlier prototype (see [PROVENANCE.md](PROVENANCE.md)). The goal is to look and move the same. Images: `reference/` and `reference/detail/`. Metres, radians and ticks (60 per second). Sizes are width x height x depth. "Forward" is toward the player.
+
+## Light and camera
+- Camera: field of view 1.01, near 0.03, height 1.65.
+- Fog: linear, start 8, end 24, RGB (0.09, 0.24, 0.36). Clear colour (0.29, 0.57, 0.78).
+- Sky light: direction (0.2, 1, 0.4), colour (0.49, 0.72, 1), intensity 1.32, ground colour (0.28, 0.32, 0.39). This cold fill is what keeps wood brown and clothes readable.
+- One lantern light per wall at (2.36, 2.34, 5.75): colour (1, 0.52, 0.18), range 5, intensity 1.45.
+- No specular on any material.
+
+## Zombie
+Root at the feet. Chest joint at y 0.79. Hips at x ±0.163, y 0.795; knees 0.36 below. Shoulders at x ±0.39, y 0.57 from the chest; elbows 0.35 below. Scale: walker 1, runner 0.93 (width 0.82), brute 1.16 (chest 1.12 wider, shoulder pads).
+
+| Part | Size | Colour |
+|---|---|---|
+| Torso, in the kind's cloth | 0.65 x 0.73 x 0.39 | `#427477` / `#bf5638` / `#796095` |
+| Head | 0.46 x 0.47 x 0.43 | `#94bc9a` |
+| Jaw, moves | 0.37 x 0.13 x 0.36 | `#6a9379` |
+| Mouth, teeth | 0.29 x 0.09 x 0.02, two teeth 0.055 x 0.05 | `#241e28`, `#e2d6b9` |
+| Hair cap and five uneven tufts | 0.48 x 0.13 x 0.45 | `#192635` |
+| Nose, ears | 0.075 x 0.084 x 0.06, 0.065 x 0.14 x 0.09 | `#618976`, `#729583` |
+| Brow plates, tilted 0.17 inwards | 0.186 x 0.12 x 0.04 | `#172226` |
+| Eyes, emissive, tilted 0.17 | 0.109 x 0.055 x 0.02 | `#ff6b29` |
+| Belt, ragged hem of five strips | 0.68 x 0.115 x 0.425 | `#28242a`, `#25353e` |
+| Lapels, two pockets with flaps | 0.255 x 0.13, 0.13 x 0.146 | `#25353e`, `#364b51`, `#947553` |
+| Diagonal strap (-0.67) and buckle | 0.093 x 0.74 x 0.046 | `#694732`, `#c09958` |
+| Upper arm, in cloth | 0.2 x 0.39 x 0.24 | kind |
+| Forearm, hand, wrist wrap | 0.144 x 0.34, 0.166 x 0.145, 0.17 x 0.065 | `#80a98a`, `#719b7d`, `#443235` |
+| Three fingers of uneven length | 0.04 x 0.12 x 0.07 | `#96b895` |
+| Thigh, shin, knee patch | 0.25 x 0.4 x 0.31, 0.204 x 0.37 x 0.24 | `#323946`, `#253042`, `#25353e` |
+| Boot with a strap | 0.23 x 0.144 x 0.38 | `#211e25`, `#574639` |
+| Brute shoulder pad | 0.28 x 0.27 x 0.42 | `#573e59` |
+| Contact shadow, only inside | disc, radius 0.57, alpha 0.54 | `#0a0910` |
+
+### Motion
+- **Walk:** phase = tick x 0.112 x speed + id. Hips swing 0.58 in opposition, scaled 1 / 1.34 / 0.72 for walker / runner / brute. The knee bends up to 0.54 on the way back. The body bobs 0.026.
+- **Arms** are held forward at about 1.08 and swing 0.34 (runner 0.77). Elbows 0.28 ± 0.23.
+- **Chest:** leans 0.09 (runner 0.28), twists 0.15 with the step, sways 0.085 at half speed. The head counter-turns and wobbles 0.1. The jaw opens 0.034.
+- **Boards:** in the last half of the interval the body rises and the hands reach the board that will break, then strike: arms +0.86 and a further 0.82 arc, chest -0.18.
+- **Climb, 78 ticks:** up in the first 31 %, down in the last 24 %. The chest folds forward 0.87, hips tuck 1.14, knees 1.38, and the body lifts to the sill.
+- **Hit:** 13 ticks, eased out: chest back 0.28, head 0.28, arms -0.48.
+- **Death:** 25 ticks, accelerating: the chest rolls 1.39 sideways, legs split 1.25, the body sinks 0.63. It cannot be hit meanwhile.
+
+## Weapon
+Parented to the camera at (0.153, -0.128, 0.367), turned -0.19 in yaw. Overall about 0.09 wide, 0.2 high, 0.3 long.
+- Dark frame `#17212e`, slide `#3f5265` with a lighter top `#8997a1`, gold band near the muzzle `#fda43f` with three dark slanted stripes per side, gold line on each side, four dark slanted vents per side.
+- Two dark rear sights with cyan dots, one cyan front sight, a cyan screen 0.047 x 0.019 at the back with a gold line above it. Cyan `#6afaff`, emissive.
+- Gloved hand on the grip: glove `#293440`, three knuckles `#54606a`, brown strap `#785335`.
+- **Arc Rifle:** front block `#377e93`, dark crest and tall cyan side fins. **Breaker:** front block `#ab5938` and wide, low orange fins.
+- **Recoil:** 10 ticks, eased out: back 0.032, up 0.013, pitch 0.13.
+- **Flash:** 4 ticks, a core and four rays that open outwards. Orange `#ffbc52`, cyan `#73ffff`, red-orange `#ff773a`.
+- **Reload and repair:** down 0.16, pitch 0.48, roll -0.5. Reload is one smooth dip.
+
+## Windows
+- A broken board falls 2.95 and comes in 1.2 over 32 ticks, spinning. Glass: 14 shards over 36 ticks.
+- Repair preview: the translucent board `#ffe2a3`, alpha 0.5, slides from 0.6 below into place as progress grows.
+- Gold box: 0.62 cube `#ffa43c`, emissive, two dark straps, bobbing 0.09 and turning slowly.
+- Glass: alpha 0.065, with pairs of slanted light streaks near both top corners.
