@@ -20,20 +20,6 @@ export interface LightingSystem {
 const INNER_FACE = WORLD.wallPlane - WORLD.structure.wallThickness / 2;
 const MAX_QUADS = WORLD.boards.heights.length + 1;
 
-function edgeCoordinate(strength: number, edge: number): number {
-  const target = Math.max(0, Math.min(1, strength));
-  let low = 0;
-  let high = edge;
-  for (let iteration = 0; iteration < 16; iteration += 1) {
-    const midpoint = (low + high) / 2;
-    const t = midpoint / edge;
-    const value = t * t * (3 - 2 * t);
-    if (value < target) low = midpoint;
-    else high = midpoint;
-  }
-  return (low + high) / 2;
-}
-
 function patchQuads(count: number): FloorQuad[] {
   return moonPatchQuads(
     SCENE.moon.patchDirection,
@@ -69,31 +55,6 @@ function patchVertexData(quads: FloorQuad[]): {
       vertexOffset + 2,
       vertexOffset + 3,
     );
-  }
-
-  const fogStart = MAX_QUADS * 4;
-  const fogWidth = SCENE.groundFog.width / SCENE.moon.patchWidthScale;
-  const fogHeight = SCENE.groundFog.height;
-  const fogCenterU = edgeCoordinate(
-    SCENE.groundFog.alpha / SCENE.moon.patchAlpha,
-    SCENE.moon.patchFade.horizontal,
-  );
-  const fogU = [0, fogCenterU, 0];
-  const fogV = [0, 0.5, 1];
-  const fogZ = WORLD.wallPlane + SCENE.groundFog.offset;
-  for (let row = 0; row < 3; row += 1) {
-    for (let column = 0; column < 3; column += 1) {
-      const x = ((column - 1) * fogWidth) / 2;
-      const y = SCENE.groundFog.centerY + ((row - 1) * fogHeight) / 2;
-      positions.push(x, y, fogZ);
-      uvs.push(fogU[column] ?? 0, fogV[row] ?? 0);
-    }
-  }
-  for (let row = 0; row < 2; row += 1) {
-    for (let column = 0; column < 2; column += 1) {
-      const vertex = fogStart + row * 3 + column;
-      indices.push(vertex, vertex + 1, vertex + 4, vertex, vertex + 4, vertex + 3);
-    }
   }
 
   const normals: number[] = [];

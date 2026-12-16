@@ -29,6 +29,7 @@ export interface RenderMaterials {
   moonPatch: StandardMaterial;
   moonDisc: StandardMaterial;
   outsideGround: StandardMaterial;
+  groundFog: StandardMaterial;
   treeTrunk: StandardMaterial;
   treeFoliage: StandardMaterial;
 }
@@ -403,6 +404,18 @@ export function createMaterials(scene: Scene): RenderMaterials {
   moonDisc.fogEnabled = false;
 
   const outsideGround = colorMaterial(scene, 'outside-ground-material', SCENE.palette.ground);
+  const groundFog = additiveMaterial(
+    scene,
+    'corridor-ground-fog-material',
+    createSoftTexture(
+      scene,
+      'corridor-ground-fog-texture',
+      SCENE.groundFog.color,
+      (u, v) => smoothEdge(u, 0.3) * smoothEdge(v, 0.45),
+    ),
+    SCENE.groundFog.alpha,
+  );
+  groundFog.fogEnabled = false;
   const treeTrunk = colorMaterial(scene, 'tree-trunk-material', '#1a120c');
   const treeFoliage = colorMaterial(scene, 'tree-foliage-material', SCENE.palette.foliage);
   treeFoliage.emissiveColor = Color3.FromHexString(SCENE.palette.foliageEmissive);
@@ -460,6 +473,7 @@ export function createMaterials(scene: Scene): RenderMaterials {
     moonPatch,
     moonDisc,
     outsideGround,
+    groundFog,
     treeTrunk,
     treeFoliage,
   };

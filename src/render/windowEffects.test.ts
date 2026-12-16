@@ -14,8 +14,9 @@ describe('createWindowEffects', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const boardMaterial = new StandardMaterial('test-board', scene);
-    const roots = Array.from({ length: 4 }, (_, index) =>
-      new TransformNode(`window-${index}`, scene),
+    const roots = Array.from(
+      { length: 4 },
+      (_, index) => new TransformNode(`window-${index}`, scene),
     );
     const boards = roots.map((root, windowIndex) =>
       WORLD.boards.heights.map((height, boardIndex) => {
@@ -46,26 +47,18 @@ describe('createWindowEffects', () => {
     windowA.boards = 2;
     boards[0]?.[2]?.setEnabled(false);
     state.tick = 1;
-    effects.handleEvents(
-      [{ type: 'BoardBroken', window: 0, boards: 2, enemyId: 1 }],
-      state,
-    );
+    effects.handleEvents([{ type: 'BoardBroken', window: 0, boards: 2, enemyId: 1 }], state);
     effects.sync(state, 0);
     const flyingBoard = scene.meshes.find((mesh) => mesh.name === 'window-effect-board-0');
     expect(flyingBoard?.isEnabled()).toBe(true);
 
     windowA.boards = 0;
     state.tick = 2;
-    effects.handleEvents(
-      [{ type: 'BoardBroken', window: 0, boards: 0, enemyId: 1 }],
-      state,
-    );
+    effects.handleEvents([{ type: 'BoardBroken', window: 0, boards: 0, enemyId: 1 }], state);
     effects.sync(state, 0);
     expect(glass[0]?.isEnabled()).toBe(false);
     expect(
-      scene.meshes.filter(
-        (mesh) => mesh.name.startsWith('window-shard-0-') && mesh.isEnabled(),
-      ),
+      scene.meshes.filter((mesh) => mesh.name.startsWith('window-shard-0-') && mesh.isEnabled()),
     ).toHaveLength(ACTORS.effects.shards.count);
 
     windowB.boards = 2;

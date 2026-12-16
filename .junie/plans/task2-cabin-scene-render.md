@@ -254,7 +254,7 @@ Window events play their effects and the scene always matches the board count, t
   - A single emissive bobbing gold box, pickable with `{ goldBox: true }`.
 - Reset all effects when a new run starts, without creating meshes or materials.
 
-### * Step 6: Browser tests, reference comparison, checks and log
+### ✓ Step 6: Browser tests, reference comparison, checks and log
 Firing, repairing and a zombie entering are covered by browser tests, the draw calls stay under 120 with zombies on screen, and all checks are reported.
 - Add `e2e/combat.spec.ts` for the firing, repairing, entering and draw-call scenarios, with screenshots in `test-results/combat/`.
 - Compare the screenshots with `attack.png`, `inside.png` and `repair.png`, and fix the biggest differences.

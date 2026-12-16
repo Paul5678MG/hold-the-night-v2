@@ -2,11 +2,12 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import { SCENE, WORLD } from '../config';
+import { SCENE, WINDOW_COUNT, WORLD } from '../config';
 import type { RenderMaterials } from './materials';
-import { mergeMeshes } from './meshUtils';
+import { mergeMeshes, sideYaw, wallToWorld } from './meshUtils';
 import { createRng } from './rng';
 
 const QUARTER = Math.PI / 2;
@@ -103,6 +104,25 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
   const foliage = mergeMeshes('layered-fir-canopies', foliageMeshes, materials.treeFoliage);
   foliage.isPickable = false;
   foliage.freezeWorldMatrix();
+
+  const fogPlanes: Mesh[] = [];
+  const groundFog = SCENE.groundFog;
+  for (let side = 0; side < WINDOW_COUNT; side += 1) {
+    for (const [layer, offset] of groundFog.offsets.entries()) {
+      const world = wallToWorld(0, WORLD.wallPlane + offset, side);
+      const plane = CreatePlane(
+        `corridor-ground-fog-${side}-${layer}`,
+        { width: groundFog.width * (1 + layer * 0.35), height: groundFog.height },
+        scene,
+      );
+      plane.position.set(world.x, groundFog.centerY, world.z);
+      plane.rotation.y = sideYaw(side);
+      fogPlanes.push(plane);
+    }
+  }
+  const fog = mergeMeshes('corridor-ground-fog', fogPlanes, materials.groundFog);
+  fog.isPickable = false;
+  fog.freezeWorldMatrix();
 
   const moon = CreateDisc(
     'outside-moon',

@@ -2,6 +2,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -57,6 +58,7 @@ interface ZombieSources {
   cloth: Mesh;
   hair: Mesh;
   eyes: Mesh;
+  teeth: Mesh;
   materials: StandardMaterial[];
 }
 
@@ -65,7 +67,18 @@ function makeMaterial(scene: Scene, name: string, color: string): StandardMateri
   material.diffuseColor = Color3.FromHexString(color);
   material.specularColor = Color3.Black();
   material.maxSimultaneousLights = 6;
+  material.fogEnabled = false;
   return material;
+}
+
+function addRimLight(material: StandardMaterial): void {
+  const rim = ACTORS.zombie.rim;
+  const fresnel = new FresnelParameters();
+  fresnel.leftColor = Color3.FromHexString(rim.color);
+  fresnel.rightColor = Color3.Black();
+  fresnel.power = rim.power;
+  fresnel.bias = rim.bias;
+  material.emissiveFresnelParameters = fresnel;
 }
 
 function makeSource(scene: Scene, name: string, material: StandardMaterial): Mesh {
@@ -79,26 +92,33 @@ function makeSource(scene: Scene, name: string, material: StandardMaterial): Mes
 function createSources(scene: Scene): ZombieSources {
   const skinMaterial = makeMaterial(scene, 'zombie-skin-material', ACTORS.zombie.skin);
   skinMaterial.emissiveColor = Color3.FromHexString(ACTORS.zombie.skinEmissive);
+  addRimLight(skinMaterial);
   const clothMaterial = makeMaterial(scene, 'zombie-cloth-material', '#ffffff');
+  clothMaterial.diffuseColor = new Color3(1, 1, 1).scale(ACTORS.zombie.clothBoost);
+  clothMaterial.emissiveColor = Color3.FromHexString(ACTORS.zombie.clothEmissive);
+  addRimLight(clothMaterial);
   const hairMaterial = makeMaterial(scene, 'zombie-hair-material', ACTORS.zombie.hair);
+  const teethMaterial = makeMaterial(scene, 'zombie-teeth-material', ACTORS.zombie.teeth);
   const eyeMaterial = makeMaterial(scene, 'zombie-eye-material', ACTORS.zombie.eyes);
   eyeMaterial.emissiveColor = Color3.FromHexString(ACTORS.zombie.eyes);
   eyeMaterial.disableLighting = true;
 
   const skin = makeSource(scene, 'zombie-skin-source', skinMaterial);
   const cloth = makeSource(scene, 'zombie-cloth-source', clothMaterial);
-  cloth.registerInstancedBuffer(VertexBuffer.ColorInstanceKind, 4);
+  cloth.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
   cloth.instancedBuffers ??= {};
-  cloth.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(1, 1, 1, 1);
+  cloth.instancedBuffers[VertexBuffer.ColorKind] = new Color4(1, 1, 1, 1);
   const hair = makeSource(scene, 'zombie-hair-source', hairMaterial);
   const eyes = makeSource(scene, 'zombie-eyes-source', eyeMaterial);
+  const teeth = makeSource(scene, 'zombie-teeth-source', teethMaterial);
 
   return {
     skin,
     cloth,
     hair,
     eyes,
-    materials: [skinMaterial, clothMaterial, hairMaterial, eyeMaterial],
+    teeth,
+    materials: [skinMaterial, clothMaterial, hairMaterial, eyeMaterial, teethMaterial],
   };
 }
 
@@ -186,6 +206,68 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
     y: spec.eye.y,
     z: spec.eye.z,
   });
+
+  const headDetails: InstancedMesh[] = [
+    makePart(sources.skin, head, `zombie-${index}-brow`, spec.brow, {
+      y: spec.brow.y,
+      z: spec.brow.z,
+    }),
+    makePart(sources.hair, head, `zombie-${index}-mouth`, spec.mouth, {
+      y: spec.mouth.y,
+      z: spec.mouth.z,
+    }),
+  ];
+  for (const [toothIndex, x] of spec.tooth.offsets.entries()) {
+    headDetails.push(
+      makePart(sources.teeth, head, `zombie-${index}-tooth-${toothIndex}`, spec.tooth, {
+        x,
+        y: spec.mouth.y + spec.mouth.height / 2 - spec.tooth.height / 2,
+        z: spec.mouth.z - 0.012,
+      }),
+    );
+  }
+  for (const [spikeIndex, spike] of spec.hairSpikes.entries()) {
+    const part = makePart(
+      sources.hair,
+      head,
+      `zombie-${index}-hair-spike-${spikeIndex}`,
+      { width: 0.1, height: spike.height, depth: 0.12 },
+      { x: spike.x, y: spec.hair.y + spike.height / 2, z: spike.z },
+    );
+    part.rotation.z = spike.roll;
+    headDetails.push(part);
+  }
+
+  const bodyDetails: InstancedMesh[] = [];
+  const sleeves: InstancedMesh[] = [];
+  for (const [side, arm] of [
+    ['left', leftArm],
+    ['right', rightArm],
+  ] as const) {
+    const sleeve = makePart(sources.cloth, arm, `zombie-${index}-${side}-sleeve`, spec.sleeve, {
+      y: -spec.sleeve.height / 2 + 0.02,
+    });
+    sleeves.push(sleeve);
+    bodyDetails.push(sleeve);
+    for (const [fingerIndex, x] of spec.finger.offsets.entries()) {
+      bodyDetails.push(
+        makePart(sources.skin, arm, `zombie-${index}-${side}-finger-${fingerIndex}`, spec.finger, {
+          x,
+          y: -spec.arm.height - spec.finger.height / 2 + 0.03,
+        }),
+      );
+    }
+  }
+  const rags: InstancedMesh[] = spec.rags.map((rag, ragIndex) =>
+    makePart(
+      sources.cloth,
+      torso,
+      `zombie-${index}-rag-${ragIndex}`,
+      { width: rag.width, height: rag.height, depth: spec.torso.depth + 0.01 },
+      { x: rag.x, y: -spec.torso.height / 2 - rag.height / 2 + 0.02 },
+    ),
+  );
+  bodyParts.push(...bodyDetails, ...rags);
   root.setEnabled(false);
 
   return {
@@ -197,10 +279,10 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
     rightArm,
     leftLeg,
     rightLeg,
-    allParts: [...bodyParts, headMesh, hairMesh, leftEye, rightEye],
-    headParts: [headMesh, hairMesh, leftEye, rightEye],
+    allParts: [...bodyParts, headMesh, hairMesh, leftEye, rightEye, ...headDetails],
+    headParts: [headMesh, hairMesh, leftEye, rightEye, ...headDetails],
     bodyParts,
-    cloth: [pelvisCloth, torsoCloth],
+    cloth: [pelvisCloth, torsoCloth, ...sleeves, ...rags],
     enemyId: null,
     kind: null,
     lastEnemy: null,
@@ -276,7 +358,7 @@ export function createZombies(scene: Scene): ZombieViews {
     rig.root.scaling.set(scale.x, scale.y, scale.z);
     const clothColor = Color3.FromHexString(ENEMIES[enemy.kind].cloth);
     for (const cloth of rig.cloth) {
-      cloth.instancedBuffers[VertexBuffer.ColorInstanceKind] = new Color4(
+      cloth.instancedBuffers[VertexBuffer.ColorKind] = new Color4(
         clothColor.r,
         clothColor.g,
         clothColor.b,
@@ -309,10 +391,7 @@ export function createZombies(scene: Scene): ZombieViews {
     const fallProgress = enemy.phase === 'dead' ? Math.min(1, age / ACTORS.effects.fallTicks) : 0;
     if (enemy.phase === 'dead') {
       const progressTimer = Math.min(ACTORS.effects.fallTicks, age);
-      Object.assign(
-        pose.joints,
-        zombiePose({ ...enemy, timer: progressTimer }, lane, tick).joints,
-      );
+      Object.assign(pose.joints, zombiePose({ ...enemy, timer: progressTimer }, lane, tick).joints);
     } else {
       const flinchLeft = rig.flinchUntilTick - stateTick;
       if (flinchLeft > 0) {
@@ -416,7 +495,9 @@ export function createZombies(scene: Scene): ZombieViews {
       const queuedId = state.windows[window]?.queue[0];
       const enemy =
         state.enemies.find((candidate) => candidate.id === queuedId) ??
-        state.enemies.find((candidate) => candidate.window === window && candidate.phase !== 'dead');
+        state.enemies.find(
+          (candidate) => candidate.window === window && candidate.phase !== 'dead',
+        );
       if (!enemy) return null;
       const lane = state.windows[window]?.queue.indexOf(enemy.id) ?? -1;
       const pose = zombiePose(enemy, lane >= 0 ? lane : 0, state.tick);
@@ -428,7 +509,13 @@ export function createZombies(scene: Scene): ZombieViews {
       previousEnemies.clear();
       rigByEnemyId.clear();
       for (const rig of rigs) rig.root.dispose(false, false);
-      for (const source of [sources.skin, sources.cloth, sources.hair, sources.eyes]) {
+      for (const source of [
+        sources.skin,
+        sources.cloth,
+        sources.hair,
+        sources.eyes,
+        sources.teeth,
+      ]) {
         source.dispose(false, false);
       }
       for (const material of sources.materials) material.dispose(false, false);

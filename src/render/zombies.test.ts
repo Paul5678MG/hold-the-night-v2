@@ -23,12 +23,12 @@ describe('createZombies', () => {
     expect(zombies.rigCount).toBe(MAX_ALIVE);
     zombies.sync(state, 0);
     expect(root?.isEnabled()).toBe(true);
-    expect(
-      scene.meshes.some((mesh) => mesh.isPickable && hasTarget(mesh, enemy.id, true)),
-    ).toBe(true);
-    expect(
-      scene.meshes.some((mesh) => mesh.isPickable && hasTarget(mesh, enemy.id, false)),
-    ).toBe(true);
+    expect(scene.meshes.some((mesh) => mesh.isPickable && hasTarget(mesh, enemy.id, true))).toBe(
+      true,
+    );
+    expect(scene.meshes.some((mesh) => mesh.isPickable && hasTarget(mesh, enemy.id, false))).toBe(
+      true,
+    );
 
     const meshCount = scene.meshes.length;
     const materialCount = scene.materials.length;

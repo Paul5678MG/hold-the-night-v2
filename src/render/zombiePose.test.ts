@@ -65,12 +65,16 @@ describe('zombiePose', () => {
     expect(inside.yaw).toBeCloseTo(0);
   });
 
+  it('reaches both arms forward toward the boards while attacking', () => {
+    const attacker = zombiePose(enemy('attacking', { timer: 20 }), 0, 20);
+
+    expect(attacker.joints.leftArm).toBeGreaterThan(1);
+    expect(attacker.joints.rightArm).toBeGreaterThan(1);
+    expect(attacker.joints.torso).toBeLessThan(0);
+  });
+
   it('eases a dead zombie into a non-gory fall pose', () => {
-    const fallen = zombiePose(
-      enemy('dead', { hp: 0, timer: ACTORS.effects.fallTicks / 2 }),
-      0,
-      12,
-    );
+    const fallen = zombiePose(enemy('dead', { hp: 0, timer: ACTORS.effects.fallTicks / 2 }), 0, 12);
 
     expect(fallen.joints.torso).toBeCloseTo(Math.PI / 4);
     expect(fallen.y).toBeLessThan(0);

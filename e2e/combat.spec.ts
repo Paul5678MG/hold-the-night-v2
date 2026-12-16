@@ -71,21 +71,27 @@ async function waitForBoardCountA(page: Page, boardCount: number): Promise<Debug
 test('a centre-ray head shot damages and kills the first A zombie', async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await startDebugRun(page);
-  const queued = await page.evaluate(() => {
+  const atWindow = await page.evaluate(() => {
     if (!window.__htn) throw new Error('Debug hook is not available');
+    const readyPhases = ['queued', 'attacking'];
     let current = window.__htn.snapshot();
     for (let tick = 0; tick < 1000; tick += 1) {
-      if (current?.enemies.some((enemy) => enemy.window === 0 && enemy.phase === 'queued')) {
+      const ready = current?.enemies.some(
+        (enemy) => enemy.window === 0 && readyPhases.includes(enemy.phase),
+      );
+      if (current && ready) {
         window.__htn.aimAt(0, 'head');
         return current;
       }
       window.__htn.advance(1);
       current = window.__htn.snapshot();
     }
-    throw new Error('No zombie queued at window A within the simulated time budget');
+    throw new Error('No zombie reached window A within the simulated time budget');
   });
   expect(
-    queued.enemies.some((enemy) => enemy.window === 0 && enemy.phase === 'queued'),
+    atWindow.enemies.some(
+      (enemy) => enemy.window === 0 && (enemy.phase === 'queued' || enemy.phase === 'attacking'),
+    ),
   ).toBe(true);
   await page.screenshot({ path: 'test-results/combat/combat-fire.png' });
   await page.mouse.click(640, 360);
@@ -138,11 +144,7 @@ test('a zombie reaches the cabin and uses the inside pose', async ({ page }) => 
     if (!window.__htn) throw new Error('Debug hook is not available');
     let current = window.__htn.snapshot();
     for (let tick = 0; tick < 1000; tick += 1) {
-      if (
-        current?.eventsSeen.some(
-          (event) => event.type === 'EnemyInside' && event.window === 0,
-        )
-      ) {
+      if (current?.eventsSeen.some((event) => event.type === 'EnemyInside' && event.window === 0)) {
         window.__htn.aimAt(0, 'body');
         return current;
       }
@@ -152,12 +154,10 @@ test('a zombie reaches the cabin and uses the inside pose', async ({ page }) => 
     throw new Error('No A zombie entered within the simulated time budget');
   });
 
-  expect(
-    state.eventsSeen.some((event) => event.type === 'EnemyInside' && event.window === 0),
-  ).toBe(true);
-  expect(
-    state.enemies.some((enemy) => enemy.window === 0 && enemy.phase === 'inside'),
-  ).toBe(true);
+  expect(state.eventsSeen.some((event) => event.type === 'EnemyInside' && event.window === 0)).toBe(
+    true,
+  );
+  expect(state.enemies.some((enemy) => enemy.window === 0 && enemy.phase === 'inside')).toBe(true);
   await page.screenshot({ path: 'test-results/combat/combat-inside.png' });
   expect(browserErrors).toEqual([]);
 });

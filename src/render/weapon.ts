@@ -11,7 +11,7 @@ import type { GameEvent, GameState, WeaponId } from '../simulation/types';
 import { weaponPose } from './weaponPose';
 
 const WEAPON_IDS: readonly WeaponId[] = ['sentinel', 'arc', 'breaker'];
-type WeaponMaterialName = 'body' | 'gold' | 'cyan';
+type WeaponMaterialName = 'body' | 'slide' | 'grip' | 'gold' | 'cyan';
 
 export interface WeaponView {
   beforeStep(): void;
@@ -33,10 +33,14 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
   const config = ACTORS.weapon;
   const materials: Record<WeaponMaterialName, StandardMaterial> = {
     body: weaponMaterial(scene, 'weapon-body-material', config.body),
+    slide: weaponMaterial(scene, 'weapon-slide-material', config.slide),
+    grip: weaponMaterial(scene, 'weapon-grip-material', config.grip),
     gold: weaponMaterial(scene, 'weapon-gold-material', config.gold),
     cyan: weaponMaterial(scene, 'weapon-cyan-material', config.cyan),
   };
   materials.body.emissiveColor = Color3.FromHexString(config.bodyEmissive);
+  materials.slide.emissiveColor = Color3.FromHexString(config.slideEmissive);
+  materials.grip.emissiveColor = Color3.FromHexString(config.gripEmissive);
   materials.gold.emissiveColor = Color3.FromHexString(config.goldEmissive);
   materials.cyan.emissiveColor = Color3.FromHexString(config.cyanEmissive);
   const roots = new Map<WeaponId, TransformNode>();
@@ -45,6 +49,8 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     const root = new TransformNode(`weapon-${weaponId}-root`, scene);
     root.parent = camera;
     root.position.set(config.position.x, config.position.y, config.position.z);
+    root.rotation.set(config.pitch, config.yaw, config.roll);
+    root.scaling.setAll(config.scale);
     root.setEnabled(weaponId === 'sentinel');
     roots.set(weaponId, root);
 
@@ -90,12 +96,17 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       root.setEnabled(weaponId === state.player.weapon);
       if (weaponId === state.player.weapon) {
         root.position.set(pose.offset.x, pose.offset.y, pose.offset.z);
-        root.rotation.x = pose.pitch;
+        root.rotation.set(config.pitch + pose.pitch, config.yaw, config.roll);
       }
     }
     const lowered = state.player.reload !== null || state.player.repair !== null;
-    flash.position.set(pose.offset.x, pose.offset.y, pose.offset.z + config.flash.forward);
-    flash.rotation.x = pose.pitch;
+    const reach = config.flash.forward;
+    flash.position.set(
+      pose.offset.x + Math.sin(config.yaw) * reach,
+      pose.offset.y + 0.02,
+      pose.offset.z + Math.cos(config.yaw) * reach,
+    );
+    flash.rotation.set(config.pitch + pose.pitch, config.yaw, 0);
     flash.setEnabled(pose.flash && !lowered && state.player.weapon === lastShotWeapon);
   };
 
