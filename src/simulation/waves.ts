@@ -1,6 +1,6 @@
-import { BLOCK_TICKS, MAX_ALIVE, PREP_TICKS, SPAWN_SPAN_TICKS, WAVES, WAVE_COUNT } from '../config';
+import { MAX_ALIVE, MODE_TIMING, PREP_TICKS, WAVES, WAVE_COUNT } from '../config';
 import { aliveCount, spawnEnemy } from './enemies';
-import type { EnemyKind, GameState, ScheduledSpawn } from './types';
+import type { EnemyKind, GameMode, GameState, ScheduledSpawn } from './types';
 import { toWindowId } from './windows';
 
 export type WaveNumber = 1 | 2 | 3 | 4 | 5;
@@ -16,16 +16,17 @@ function flatKinds(wave: WaveNumber): EnemyKind[] {
   ];
 }
 
-export function buildWave(wave: WaveNumber): ScheduledSpawn[] {
+export function buildWave(wave: WaveNumber, mode: GameMode = 'sprint'): ScheduledSpawn[] {
+  const { blockTicks, spawnSpanTicks } = MODE_TIMING[mode];
   const kinds = flatKinds(wave);
   const n = kinds.length;
-  const blockStart = (wave - 1) * BLOCK_TICKS;
+  const blockStart = (wave - 1) * blockTicks;
   const spawns: ScheduledSpawn[] = [];
   for (let i = 0; i < n; i += 1) {
     const kind = kinds[(i * (n - 1) + wave) % n];
     if (!kind) throw new Error('Wave kind index out of range');
     spawns.push({
-      tick: blockStart + PREP_TICKS + Math.floor((i * SPAWN_SPAN_TICKS) / n),
+      tick: blockStart + PREP_TICKS + Math.floor((i * spawnSpanTicks) / n),
       window: toWindowId(i + wave - 1 + Math.floor(i / WAVES.windowGroup) * WAVES.windowStep),
       kind,
       wave,
@@ -34,10 +35,10 @@ export function buildWave(wave: WaveNumber): ScheduledSpawn[] {
   return spawns;
 }
 
-export function buildRunSchedule(): ScheduledSpawn[] {
+export function buildRunSchedule(mode: GameMode = 'sprint'): ScheduledSpawn[] {
   const schedule: ScheduledSpawn[] = [];
   for (let wave = 1; wave <= WAVE_COUNT; wave += 1) {
-    schedule.push(...buildWave(wave as WaveNumber));
+    schedule.push(...buildWave(wave as WaveNumber, mode));
   }
   return schedule;
 }

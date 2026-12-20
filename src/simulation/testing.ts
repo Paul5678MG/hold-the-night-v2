@@ -8,6 +8,7 @@ import type {
   EnemyPhase,
   FireRequest,
   GameEvent,
+  GameMode,
   GameState,
   PelletResult,
   ShotResolver,
@@ -23,8 +24,8 @@ export function input(overrides: Partial<TickInput> = {}): TickInput {
 }
 
 /** A new game with no scheduled spawns, so tests control every enemy. */
-export function emptyState(): GameState {
-  const state = createGameState();
+export function emptyState(mode: GameMode = 'sprint'): GameState {
+  const state = createGameState(mode);
   state.schedule = [];
   return state;
 }

@@ -1,4 +1,5 @@
-import { ENEMIES, TICK_RATE, WORLD } from '../config';
+import { ENEMIES, FREE_MOVE, TICK_RATE, WORLD } from '../config';
+import { headingToward, landingPoint } from './geometry';
 import { endRun, resetCombo } from './score';
 import type { Enemy, GameState } from './types';
 
@@ -16,8 +17,41 @@ export function damagePlayer(state: GameState, enemy: Enemy): void {
   if (player.hp <= 0) endRun(state, 'overrun');
 }
 
+/** Free Move: walks straight at the player wherever they are, stops at 1.36 m and attacks. */
+function chasePlayer(state: GameState, enemy: Enemy): void {
+  const config = ENEMIES[enemy.kind];
+  const player = state.player;
+  const landing = landingPoint(enemy.window);
+  const x = enemy.x ?? landing.x;
+  const z = enemy.z ?? landing.z;
+  const dx = player.x - x;
+  const dz = player.z - z;
+  const gap = Math.hypot(dx, dz);
+  enemy.x = x;
+  enemy.z = z;
+  if (gap > EPSILON) enemy.heading = headingToward({ x, z }, player);
+  enemy.distance = gap;
+  if (gap - FREE_MOVE.chaseStop > EPSILON) {
+    const travel = Math.min(config.speed / TICK_RATE, gap - FREE_MOVE.chaseStop);
+    enemy.x = x + (dx / gap) * travel;
+    enemy.z = z + (dz / gap) * travel;
+    enemy.distance = gap - travel;
+    if (enemy.distance - FREE_MOVE.chaseStop <= EPSILON) enemy.timer = 0;
+    return;
+  }
+  enemy.timer += 1;
+  if (enemy.timer >= config.attackTicks) {
+    enemy.timer = 0;
+    damagePlayer(state, enemy);
+  }
+}
+
 /** An enemy inside walks to 1.55 m from the player and then hits every attack interval. */
 export function updateInside(state: GameState, enemy: Enemy): void {
+  if (state.mode === 'freeMove') {
+    chasePlayer(state, enemy);
+    return;
+  }
   const config = ENEMIES[enemy.kind];
   if (enemy.distance - WORLD.insideDistance > EPSILON) {
     enemy.distance = Math.max(WORLD.insideDistance, enemy.distance - config.speed / TICK_RATE);

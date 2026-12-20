@@ -1,15 +1,22 @@
 import {
-  BLOCK_TICKS,
   BOARDS_PER_WINDOW,
-  RUN_TICKS,
+  MODE_TIMING,
   SCORING,
   TICK_RATE,
   UI,
   WAVE_COUNT,
   WINDOW_LABELS,
 } from '../config';
-import { windowYaw } from '../render/look';
-import type { EnemyPhase, GameEvent, GameState, WindowId } from '../simulation/types';
+import type { FloorPoint } from '../simulation/geometry';
+import { inBuildRange, windowCenter } from '../simulation/geometry';
+import type {
+  Enemy,
+  EnemyPhase,
+  GameEvent,
+  GameMode,
+  GameState,
+  WindowId,
+} from '../simulation/types';
 import { formatClock } from './format';
 
 const FULL_TURN = Math.PI * 2;
@@ -60,12 +67,12 @@ export interface HudView {
   readonly help: string | null;
 }
 
-export function waveAt(tick: number): number {
-  return Math.max(1, Math.min(WAVE_COUNT, Math.floor(tick / BLOCK_TICKS) + 1));
+export function waveAt(tick: number, mode: GameMode = 'sprint'): number {
+  return Math.max(1, Math.min(WAVE_COUNT, Math.floor(tick / MODE_TIMING[mode].blockTicks) + 1));
 }
 
-export function secondsLeft(tick: number): number {
-  return Math.max(0, Math.ceil((RUN_TICKS - tick) / TICK_RATE));
+export function secondsLeft(tick: number, mode: GameMode = 'sprint'): number {
+  return Math.max(0, Math.ceil((MODE_TIMING[mode].runTicks - tick) / TICK_RATE));
 }
 
 export function wrapAngle(angle: number): number {
@@ -77,9 +84,23 @@ function severity(phase: EnemyPhase): number {
   return SEVERITY[phase] ?? Number.POSITIVE_INFINITY;
 }
 
-/** The worst enemy: inside first, then climbing, then at a window, and the closest one on a tie. */
+/** Where an enemy is on the floor: its own spot once inside in Free Move, else its window. */
+function enemyPoint(enemy: Enemy): FloorPoint {
+  if (enemy.x !== undefined && enemy.z !== undefined) return { x: enemy.x, z: enemy.z };
+  return windowCenter(enemy.window);
+}
+
+/**
+ * The worst enemy: inside first, then climbing, then at a window, and the closest one on a tie.
+ * The angle is seen from where the player stands.
+ */
 export function dangerArrow(state: GameState, yaw: number): DangerArrow | null {
-  let worst: { window: WindowId; phase: EnemyPhase; distance: number } | null = null;
+  let worst: {
+    window: WindowId;
+    phase: EnemyPhase;
+    distance: number;
+    point: FloorPoint;
+  } | null = null;
   for (const enemy of state.enemies) {
     const level = severity(enemy.phase);
     if (!Number.isFinite(level)) continue;
@@ -88,12 +109,19 @@ export function dangerArrow(state: GameState, yaw: number): DangerArrow | null {
       level < severity(worst.phase) ||
       (level === severity(worst.phase) && enemy.distance < worst.distance)
     ) {
-      worst = { window: enemy.window, phase: enemy.phase, distance: enemy.distance };
+      worst = {
+        window: enemy.window,
+        phase: enemy.phase,
+        distance: enemy.distance,
+        point: enemyPoint(enemy),
+      };
     }
   }
   const kind = worst ? WARNING_BY_PHASE[worst.phase] : undefined;
   if (!worst || !kind) return null;
-  const angle = wrapAngle(windowYaw(worst.window) - yaw);
+  const { player } = state;
+  const bearing = Math.atan2(worst.point.x - player.x, worst.point.z - player.z);
+  const angle = wrapAngle(bearing - yaw);
   if (Math.abs(angle) < UI.hud.arrowHideAngle) return null;
   return { angle, window: worst.window, kind };
 }
@@ -154,6 +182,9 @@ export function helpText(state: GameState, looked: WindowId | null): string | nu
     return `GOLD BOX AT WINDOW ${WINDOW_LABELS[state.goldBox.window]} · SHOOT IT`;
   }
   if (looked !== null && (state.windows[looked]?.boards ?? BOARDS_PER_WINDOW) < BOARDS_PER_WINDOW) {
+    if (state.mode === 'freeMove') {
+      return inBuildRange(state, looked) ? 'HOLD E · PLACE BOARD' : 'GET CLOSER';
+    }
     return `WINDOW ${WINDOW_LABELS[looked]} · HOLD RIGHT TO PLACE WOOD`;
   }
   return null;
@@ -188,8 +219,8 @@ export function buildHudView(
   looked: WindowId | null,
 ): HudView {
   return {
-    wave: `WAVE ${waveAt(state.tick)}`,
-    clock: formatClock(secondsLeft(state.tick)),
+    wave: `WAVE ${waveAt(state.tick, state.mode)}`,
+    clock: formatClock(secondsLeft(state.tick, state.mode)),
     score: `${Math.round(state.score)} PTS`,
     hp: Math.max(0, Math.round(state.player.hp)),
     weapon: weaponText(state),

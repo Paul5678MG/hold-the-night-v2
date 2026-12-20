@@ -531,8 +531,19 @@ function worldLook(x: number, y: number, z: number): { yaw: number; pitch: numbe
 
 function interpolateEnemy(previous: Enemy | undefined, current: Enemy, amount: number): Enemy {
   if (!previous || previous.phase !== current.phase) return copyEnemy(current);
+  const walked =
+    previous.x !== undefined &&
+    previous.z !== undefined &&
+    current.x !== undefined &&
+    current.z !== undefined
+      ? {
+          x: previous.x + (current.x - previous.x) * amount,
+          z: previous.z + (current.z - previous.z) * amount,
+        }
+      : {};
   return {
     ...current,
+    ...walked,
     distance: previous.distance + (current.distance - previous.distance) * amount,
     timer: previous.timer + (current.timer - previous.timer) * amount,
   };

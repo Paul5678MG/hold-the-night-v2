@@ -6,6 +6,7 @@ import type {
   EnemyKind,
   EnemyPhase,
   GameEvent,
+  GameMode,
   GameState,
   TickInput,
   WeaponId,
@@ -16,6 +17,7 @@ import type { InputBinding, MouseState } from './input';
 import type { LookState } from './look';
 import { lookedWindow, windowYaw } from './look';
 import type { Renderer } from './createRenderer';
+import { footstepsBetween, headBobOffset } from './walk';
 
 const TICK_MS = 1000 / TICK_RATE;
 const WINDOW_IDS: readonly WindowId[] = [0, 1, 2, 3];
@@ -149,11 +151,15 @@ export interface RunLoopHooks {
   onFrame?(state: GameState): void;
   /** Once, on the tick the run ends. */
   onRunEnd?(state: GameState): void;
+  /** One call per footstep while the player walks. */
+  onFootstep?(): void;
+  /** Reduced motion turns the head bob off. */
+  reducedMotion?(): boolean;
 }
 
 export interface RunLoop {
   start(): void;
-  startRun(): void;
+  startRun(mode?: GameMode): void;
   /** Drops the run and shows the empty cabin again. */
   clear(): void;
   frame(deltaMs: number): void;
@@ -175,10 +181,18 @@ export function frameDeltaForRun(deltaMs: number, ignoreFrameDelta: boolean): nu
   return ignoreFrameDelta ? 0 : deltaMs;
 }
 
+/** What the keyboard adds in Free Move: walking, hold E, and the R press of this frame. */
+export interface WalkInput {
+  readonly move: { readonly forward: number; readonly right: number; readonly yaw: number };
+  readonly reload: boolean;
+  readonly build: boolean;
+}
+
 export function tickInputsForFrame(
   mouse: MouseState,
   ticks: number,
   repairWindow: WindowId | null,
+  walk?: WalkInput,
 ): TickInput[] {
   if (!Number.isInteger(ticks) || ticks < 0) {
     throw new RangeError(`Tick count must be a non-negative integer: ${ticks}`);
@@ -186,10 +200,16 @@ export function tickInputsForFrame(
   return Array.from({ length: ticks }, (_, index) => {
     const active = mouse.captured;
     const fireEdge = active && mouse.leftEdge && index === 0;
-    return {
+    const base: TickInput = {
       fire: active && (mouse.left || fireEdge),
       fireEdge,
-      repairWindow: active && mouse.right ? repairWindow : null,
+      repairWindow: active && (mouse.right || walk?.build === true) ? repairWindow : null,
+    };
+    if (!walk) return base;
+    return {
+      ...base,
+      move: active ? walk.move : { forward: 0, right: 0, yaw: walk.move.yaw },
+      reload: active && walk.reload && index === 0,
     };
   });
 }
@@ -205,7 +225,40 @@ export function createRunLoop(
   let ignoreNextFrameDelta = false;
   let lastBoards: number[] = [];
   let eventsSeen: GameEvent[] = [];
+  let walked = 0;
+  let previousPlayer = { x: 0, z: 0 };
   const resolve = createShotResolver(renderer.scene, renderer.camera);
+
+  /** The camera sits on the player's position, with a light bob that follows the steps. */
+  const placeCamera = (current: GameState, interpolation: number): void => {
+    const alpha = Math.max(0, Math.min(1, interpolation));
+    const { player } = current;
+    renderer.setPosition(
+      previousPlayer.x + (player.x - previousPlayer.x) * alpha,
+      previousPlayer.z + (player.z - previousPlayer.z) * alpha,
+      headBobOffset(walked, hooks.reducedMotion?.() ?? false),
+    );
+  };
+
+  /** Keys and view for the ticks of one frame. Only Free Move reads the keyboard. */
+  const inputsForFrame = (ticks: number): TickInput[] => {
+    const mouse = input.read();
+    const look = input.getLook();
+    const keys = input.keys();
+    const walk: WalkInput | undefined =
+      state?.mode === 'freeMove'
+        ? {
+            move: { forward: keys.forward, right: keys.right, yaw: look.yaw },
+            reload: keys.reload,
+            build: keys.build,
+          }
+        : undefined;
+    const pressing = mouse.right || walk?.build === true;
+    const window = pressing
+      ? lookedWindow(look.yaw, look.pitch, state?.player.x ?? 0, state?.player.z ?? 0)
+      : null;
+    return tickInputsForFrame(mouse, ticks, window, walk);
+  };
 
   const syncBoards = (): void => {
     if (!state) return;
@@ -223,11 +276,14 @@ export function createRunLoop(
     if (!state) return;
     syncBoards();
     views.sync(state, interpolation);
+    placeCamera(state, interpolation);
     hooks.onFrame?.(state);
   };
 
-  const startRun = (): void => {
-    state = createGameState();
+  const startRun = (mode: GameMode = 'sprint'): void => {
+    state = createGameState(mode);
+    walked = 0;
+    previousPlayer = { x: 0, z: 0 };
     accumulatorMs = 0;
     ignoreNextFrameDelta = true;
     lastBoards = [];
@@ -241,6 +297,9 @@ export function createRunLoop(
 
   const clear = (): void => {
     state = createGameState();
+    walked = 0;
+    previousPlayer = { x: 0, z: 0 };
+    renderer.setPosition(0, 0, 0);
     accumulatorMs = 0;
     ignoreNextFrameDelta = false;
     lastBoards = [];
@@ -253,8 +312,22 @@ export function createRunLoop(
 
   const tick = (tickInput: TickInput): void => {
     if (!state || state.status !== 'running') return;
+    const before = { x: state.player.x, z: state.player.z };
     views.beforeStep(state);
     step(state, tickInput, resolve);
+    previousPlayer = before;
+    const moved = Math.hypot(state.player.x - before.x, state.player.z - before.z);
+    if (moved > 0) {
+      const next = walked + moved;
+      for (
+        let index = footstepsBetween(walked, next, hooks.reducedMotion?.() ?? false);
+        index > 0;
+        index -= 1
+      ) {
+        hooks.onFootstep?.();
+      }
+      walked = next;
+    }
     const events = [...state.events];
     eventsSeen.push(...events);
     views.handleEvents(events, state);
@@ -268,13 +341,14 @@ export function createRunLoop(
       throw new RangeError(`Tick count must be a non-negative integer: ${ticks}`);
     }
     if (!state) startRun();
-    const mouse = input.read();
-    const look = input.getLook();
-    const repairWindow = mouse.right ? lookedWindow(look.yaw, look.pitch) : null;
-    const tickInputs = tickInputsForFrame(mouse, ticks, repairWindow);
+    const tickInputs = inputsForFrame(ticks);
     for (const tickInput of tickInputs) tick(tickInput);
-    if (tickInputs.length > 0) input.consumeEdge();
+    if (tickInputs.length > 0) {
+      input.consumeEdge();
+      input.consumeReload();
+    }
     syncState(0);
+    if (state) placeCamera(state, 1);
   };
 
   const stage = (scenario: DebugScenario): void => {
@@ -528,7 +602,6 @@ export function createRunLoop(
   };
 
   const frame = (deltaMs: number): void => {
-    const mouse = input.read();
     if (!state) return;
 
     const advanceTime = advanceFrameTime(
@@ -537,11 +610,12 @@ export function createRunLoop(
     );
     ignoreNextFrameDelta = false;
     accumulatorMs = advanceTime.accumulatorMs;
-    const look = input.getLook();
-    const window = mouse.right ? lookedWindow(look.yaw, look.pitch) : null;
-    const tickInputs = tickInputsForFrame(mouse, advanceTime.ticks, window);
+    const tickInputs = inputsForFrame(advanceTime.ticks);
     for (const tickInput of tickInputs) tick(tickInput);
-    if (tickInputs.length > 0) input.consumeEdge();
+    if (tickInputs.length > 0) {
+      input.consumeEdge();
+      input.consumeReload();
+    }
     syncState(accumulatorMs / TICK_MS);
   };
 

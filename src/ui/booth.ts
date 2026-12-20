@@ -3,6 +3,7 @@ import { cuesForTick, panFor } from '../audio/cues';
 import { createAudioEngine } from '../audio/engine';
 import type { CueCounts } from '../audio/engine';
 import { AUDIO, BOOTH, UI } from '../config';
+import type { GameMode } from '../config';
 import { createBoardStore } from '../persistence/records';
 import { createSettingsStore } from '../persistence/settings';
 import { createBrowserStorage } from '../persistence/storage';
@@ -80,11 +81,12 @@ export function startBooth(app: HTMLElement): void {
     createWindowEffects(renderer.scene, renderer.windowRoots, renderer.boards, renderer.glass),
   ]);
 
+  let currentMode: GameMode = 'sprint';
   const lobby = createLobby({ onStart: beginRun, onSettings: openSettings });
   const hud = createHud();
   const results = createResults({
     onSaveInitials: saveInitials,
-    onPlayAgain: beginRun,
+    onPlayAgain: () => beginRun(currentMode),
     onLobby: backToLobby,
   });
   const settingsPanel = createSettingsPanel({
@@ -100,6 +102,7 @@ export function startBooth(app: HTMLElement): void {
   const pause = createPause(resumeRun);
   uiRoot.append(lobby.root, hud.root, results.root, settingsPanel.root, pause.root);
 
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const input = bindInput(canvas, lobbyLook, renderer.setLook, onFocusLoss);
   let lastHits = 0;
   let currentRunId = '';
@@ -108,8 +111,9 @@ export function startBooth(app: HTMLElement): void {
       const gained = state.stats.hits - lastHits;
       lastHits = state.stats.hits;
       const { yaw } = input.getLook();
+      const position = { x: state.player.x, z: state.player.z };
       for (const request of cuesForTick(events, gained)) {
-        audio.play(request.cue, panFor(request.window, yaw));
+        audio.play(request.cue, panFor(request.window, yaw, position));
       }
       for (const flash of flashesForTick(events, gained)) hud.flash(flash);
     },
@@ -117,8 +121,11 @@ export function startBooth(app: HTMLElement): void {
       const phase = flow.phase();
       if (phase !== 'playing' && phase !== 'focusLost') return;
       const look = input.getLook();
-      hud.update(buildHudView(state, look, lookedWindow(look.yaw, look.pitch)));
+      const { x, z } = state.player;
+      hud.update(buildHudView(state, look, lookedWindow(look.yaw, look.pitch, x, z)));
     },
+    onFootstep: () => audio.play('step', 0),
+    reducedMotion: () => reducedMotion.matches,
     onRunEnd: (state) => endRun(state),
   });
 
@@ -157,8 +164,9 @@ export function startBooth(app: HTMLElement): void {
     input.setLook(lobbyLook);
   }
 
-  function beginRun(): void {
+  function beginRun(mode: GameMode): void {
     if (!flow.start(now())) return;
+    currentMode = mode;
     audio.unlock();
     lobby.hide();
     results.hide();
@@ -167,7 +175,7 @@ export function startBooth(app: HTMLElement): void {
     input.setLook(runLook);
     lastHits = 0;
     weapon.setVisible(true);
-    runLoop.startRun();
+    runLoop.startRun(mode);
     hud.show();
     input.capture();
   }

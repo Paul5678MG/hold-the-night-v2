@@ -30,8 +30,12 @@ export function windowYaw(index: number): number {
   return (index * Math.PI) / 2;
 }
 
-export function lookedWindow(yaw: number, pitch: number): WindowId | null {
+/** The window the view points at, seen from the floor position (x, z). Default: the centre. */
+export function lookedWindow(yaw: number, pitch: number, x = 0, z = 0): WindowId | null {
   for (const [index, sideYaw] of WINDOW_IDS.entries()) {
+    const angle = sideYaw * (Math.PI / 2);
+    const distance = WORLD.wallPlane - (x * Math.sin(angle) + z * Math.cos(angle));
+    const along = x * Math.cos(angle) - z * Math.sin(angle);
     const normal =
       Math.sin(yaw) * Math.sin(sideYaw * (Math.PI / 2)) +
       Math.cos(yaw) * Math.cos(sideYaw * (Math.PI / 2));
@@ -40,8 +44,8 @@ export function lookedWindow(yaw: number, pitch: number): WindowId | null {
     const tangent =
       Math.sin(yaw) * Math.cos(sideYaw * (Math.PI / 2)) -
       Math.cos(yaw) * Math.sin(sideYaw * (Math.PI / 2));
-    const hitX = (WORLD.wallPlane * tangent) / normal;
-    const hitY = PLAYER.eyeHeight - (WORLD.wallPlane * Math.tan(pitch)) / normal;
+    const hitX = (distance * tangent) / normal + along;
+    const hitY = PLAYER.eyeHeight - (distance * Math.tan(pitch)) / normal;
     const withinWidth = Math.abs(hitX) <= WORLD.opening.halfWidth + 1e-6;
     const withinHeight = hitY >= WORLD.opening.sill - 1e-6 && hitY <= WORLD.opening.top + 1e-6;
     if (withinWidth && withinHeight) return WINDOW_IDS[index] ?? null;

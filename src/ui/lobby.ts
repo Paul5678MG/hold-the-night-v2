@@ -1,11 +1,12 @@
-import { BOARD, UI } from '../config';
+import { BOARD, MODE_TIMING, UI } from '../config';
+import type { GameMode } from '../config';
 import { topEntries } from '../persistence/records';
 import type { BoardData } from '../persistence/types';
 import { button, el, setHidden, setText } from './dom';
 import { formatScore } from './format';
 
 export interface LobbyHandlers {
-  onStart(): void;
+  onStart(mode: GameMode): void;
   onSettings(): void;
 }
 
@@ -48,7 +49,14 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
   );
 
   const start = button('START SPRINT  ▶', 'primary large', 'start-sprint');
-  start.addEventListener('click', handlers.onStart);
+  start.addEventListener('click', () => handlers.onStart('sprint'));
+  const startFree = button('START FREE MOVE  ▶', 'primary large', 'start-free');
+  startFree.addEventListener('click', () => handlers.onStart('freeMove'));
+  const freeHint = el(
+    'p',
+    'label',
+    `FREE MOVE · ${MODE_TIMING.freeMove.runSeconds} S · WASD MOVE · HOLD E PLACE BOARD · R RELOAD`,
+  );
 
   const controls = el('ul', 'controls');
   controls.append(
@@ -58,7 +66,7 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
 
   const main = el('div', 'lobby-main');
   main.append(eyebrow, title, tagline, el('div', 'actions'), controls);
-  main.querySelector('.actions')?.append(start);
+  main.querySelector('.actions')?.append(startFree, start, freeHint);
 
   const board = el('aside', 'panel board');
   board.id = 'lobby-board';

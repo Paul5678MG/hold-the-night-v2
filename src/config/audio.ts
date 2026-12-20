@@ -1,4 +1,5 @@
-export type SoundCue = 'fire' | 'hit' | 'kill' | 'boardBreak' | 'repair' | 'damage' | 'pickup';
+export type SoundCue =
+  'fire' | 'hit' | 'kill' | 'boardBreak' | 'repair' | 'damage' | 'pickup' | 'step';
 
 export const SOUND_CUES: readonly SoundCue[] = [
   'fire',
@@ -8,6 +9,7 @@ export const SOUND_CUES: readonly SoundCue[] = [
   'repair',
   'damage',
   'pickup',
+  'step',
 ];
 
 export interface ToneLayer {
@@ -75,6 +77,11 @@ export const AUDIO = {
       seconds: 0.4,
       tones: [{ wave: 'sine', from: 130, to: 48, gain: 0.5 }],
       noise: { filter: 'lowpass', from: 800, to: 200, gain: 0.3, q: 0.7 },
+    },
+    step: {
+      seconds: 0.11,
+      tones: [{ wave: 'sine', from: 95, to: 52, gain: 0.16 }],
+      noise: { filter: 'lowpass', from: 700, to: 240, gain: 0.14, q: 0.7 },
     },
     pickup: {
       seconds: 0.36,

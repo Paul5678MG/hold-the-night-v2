@@ -8,6 +8,8 @@ function player(changes: Partial<PlayerState> = {}): PlayerState {
     hp: 100,
     weapon: 'sentinel',
     ammo: 8,
+    x: 0,
+    z: 0,
     nextShotTick: 0,
     reload: null,
     repair: null,

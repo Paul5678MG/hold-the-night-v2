@@ -25,6 +25,8 @@ export interface Renderer {
   glass: Mesh[];
   setBoards(windowIndex: number, count: number): void;
   setLook(state: LookState): void;
+  /** Puts the eye at the player's floor position, `lift` metres above the eye height. */
+  setPosition(x: number, z: number, lift: number): void;
   setFrameCallback(callback: ((deltaMs: number) => void) | null): void;
   dispose(): void;
 }
@@ -61,6 +63,9 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
     camera.rotation.x = state.pitch;
     camera.rotation.y = state.yaw;
   };
+  const setPosition = (x: number, z: number, lift: number): void => {
+    camera.position.set(x, PLAYER.eyeHeight + lift, z);
+  };
   const renderFrame = (): void => {
     frameCallback?.(engine.getDeltaTime());
     scene.render();
@@ -84,6 +89,7 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
     setBoards: (windowIndex, count) =>
       updateBoards(windowIndex, count, windows.boards, lighting.updateMoonPatch),
     setLook,
+    setPosition,
     setFrameCallback: (callback) => {
       frameCallback = callback;
     },

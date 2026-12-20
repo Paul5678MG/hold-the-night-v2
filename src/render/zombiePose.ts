@@ -167,6 +167,16 @@ export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): Zombi
     }
   }
 
+  if (enemy.x !== undefined && enemy.z !== undefined) {
+    // Free Move, inside: the figure stands where the simulation put it and faces the player.
+    return {
+      x: enemy.x,
+      y,
+      z: enemy.z,
+      yaw: enemy.heading ?? windowYaw(enemy.window),
+      joints,
+    };
+  }
   const angle = windowYaw(enemy.window);
   const x = localX * Math.cos(angle) + localZ * Math.sin(angle);
   const z = -localX * Math.sin(angle) + localZ * Math.cos(angle);
