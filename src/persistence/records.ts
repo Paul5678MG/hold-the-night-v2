@@ -1,4 +1,6 @@
-import { BOARD, STORAGE_KEYS, UI, WAVE_COUNT } from '../config';
+import { BOARD, UI, WAVE_COUNT, boardKey } from '../config';
+import type { GameMode } from '../config';
+import { sanitizeName } from './nickname';
 import type { SafeStorage } from './storage';
 import type { BoardData, RunOutcome, RunRecord } from './types';
 
@@ -21,18 +23,10 @@ export interface SavedRun {
   readonly board: BoardData;
 }
 
-const INITIALS_PATTERN = /^[A-Z]{3}$/;
 const MAX_COUNT = 1_000_000_000;
 
 export function emptyBoard(): BoardData {
   return { entries: [], last: null };
-}
-
-/** Three capital letters, or the placeholder. */
-export function sanitizeInitials(value: unknown): string {
-  if (typeof value !== 'string') return UI.initials.placeholder;
-  const upper = value.toUpperCase();
-  return INITIALS_PATTERN.test(upper) ? upper : UI.initials.placeholder;
 }
 
 /** Score, then blocks cleared, then less damage, then accuracy, then the earlier run. */
@@ -51,16 +45,29 @@ function isCount(value: unknown, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 }
 
-export function isRunRecord(value: unknown): value is RunRecord {
+/** The stored name: `name`, or the three initials of an older record. */
+function storedName(record: Record<string, unknown>): string | null {
+  const name = record['name'] ?? record['initials'];
+  if (typeof name !== 'string') return null;
+  if (name === UI.nickname.placeholder) return name;
+  const legacy = record['name'] === undefined;
+  if (legacy) return /^[A-Z]{3}$/.test(name) ? name : null;
+  return sanitizeName(name) === name ? name : null;
+}
+
+/** Checks the shape of a stored record, new or older. */
+export function isStoredRecord(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
-  const record = value as Record<string, unknown>;
-  const { id, initials, accuracy, damage, status, wave, savedAt } = record;
+  return isRunRecordShape(value as Record<string, unknown>);
+}
+
+function isRunRecordShape(record: Record<string, unknown>): boolean {
+  const { id, accuracy, damage, status, wave, savedAt } = record;
   return (
     typeof id === 'string' &&
     id.length > 0 &&
     id.length <= 64 &&
-    typeof initials === 'string' &&
-    (INITIALS_PATTERN.test(initials) || initials === UI.initials.placeholder) &&
+    storedName(record) !== null &&
     isCount(record['score'], MAX_COUNT) &&
     isCount(record['cleared'], WAVE_COUNT) &&
     typeof damage === 'number' &&
@@ -83,10 +90,12 @@ export function isRunRecord(value: unknown): value is RunRecord {
   );
 }
 
-function pick(record: RunRecord): RunRecord {
+function pick(value: unknown): RunRecord | null {
+  if (!isStoredRecord(value)) return null;
+  const record = value as Record<string, unknown> & RunRecord;
   return {
     id: record.id,
-    initials: record.initials,
+    name: storedName(record) ?? UI.nickname.placeholder,
     score: record.score,
     cleared: record.cleared,
     damage: record.damage,
@@ -96,6 +105,10 @@ function pick(record: RunRecord): RunRecord {
     kills: record.kills,
     savedAt: record.savedAt,
   };
+}
+
+function isRecord(value: RunRecord | null): value is RunRecord {
+  return value !== null;
 }
 
 function normalize(records: readonly RunRecord[]): RunRecord[] {
@@ -118,8 +131,8 @@ export function parseBoard(raw: string | null): BoardData {
     const source = data as Record<string, unknown>;
     if (source['version'] !== BOARD.version) return emptyBoard();
     const list = Array.isArray(source['entries']) ? (source['entries'] as unknown[]) : [];
-    const entries = normalize(list.filter(isRunRecord).map(pick));
-    const last = isRunRecord(source['last']) ? pick(source['last']) : null;
+    const entries = normalize(list.map(pick).filter(isRecord));
+    const last = pick(source['last']);
     return { entries, last };
   } catch {
     return emptyBoard();
@@ -137,21 +150,23 @@ export function topEntries(board: BoardData): readonly RunRecord[] {
 
 export interface BoardStore {
   load(): BoardData;
-  /** Saves a finished run once, with placeholder initials. */
+  /** Saves a finished run once, with the placeholder name. */
   saveRun(run: RunInput): SavedRun;
-  /** Gives a saved run its initials. */
-  setInitials(id: string, initials: string): BoardData;
+  /** Gives a saved run its nickname. */
+  setName(id: string, name: string): BoardData;
   healthy(): boolean;
 }
 
 export function createBoardStore(
   storage: SafeStorage,
+  mode: GameMode = 'freeMove',
   now: () => number = () => Date.now(),
 ): BoardStore {
   let sequence = 0;
-  const load = (): BoardData => parseBoard(storage.read(STORAGE_KEYS.board));
+  const key = boardKey(mode);
+  const load = (): BoardData => parseBoard(storage.read(key));
   const write = (board: BoardData): void => {
-    storage.write(STORAGE_KEYS.board, serializeBoard(board));
+    storage.write(key, serializeBoard(board));
   };
 
   return {
@@ -164,7 +179,7 @@ export function createBoardStore(
       const savedAt = Math.max(now(), latest + 1, before.last ? before.last.savedAt + 1 : 0);
       const record: RunRecord = {
         id: `${savedAt.toString(36)}-${sequence}`,
-        initials: UI.initials.placeholder,
+        name: UI.nickname.placeholder,
         score: Math.max(0, Math.round(run.score)),
         cleared: Math.min(WAVE_COUNT, Math.max(0, Math.round(run.cleared))),
         damage: Math.max(0, run.damage),
@@ -187,11 +202,11 @@ export function createBoardStore(
         board,
       };
     },
-    setInitials: (id, initials) => {
-      const clean = sanitizeInitials(initials);
+    setName: (id, name) => {
+      const clean = sanitizeName(name);
       const before = load();
       const update = (record: RunRecord): RunRecord =>
-        record.id === id ? { ...record, initials: clean } : record;
+        record.id === id ? { ...record, name: clean } : record;
       const board: BoardData = {
         entries: before.entries.map(update),
         last: before.last ? update(before.last) : null,

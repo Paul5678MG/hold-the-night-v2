@@ -3,7 +3,10 @@ import { cuesForTick, panFor } from '../audio/cues';
 import { createAudioEngine } from '../audio/engine';
 import type { CueCounts } from '../audio/engine';
 import { AUDIO, BOOTH, UI } from '../config';
+import type { GameMode } from '../config';
+import { suggestNickname } from '../persistence/nickname';
 import { createBoardStore } from '../persistence/records';
+import type { BoardStore } from '../persistence/records';
 import { createSettingsStore } from '../persistence/settings';
 import { createBrowserStorage } from '../persistence/storage';
 import type { Settings } from '../persistence/types';
@@ -33,6 +36,8 @@ export interface BoothDebug {
   skipTime(ms: number): void;
   snapshot(): {
     phase: Phase;
+    /** The mode whose local top 10 the lobby shows. */
+    selectedMode: GameMode;
     settings: Settings;
     sensitivity: number;
     level: number;
@@ -69,7 +74,10 @@ export function startBooth(app: HTMLElement): void {
 
   const storage = createBrowserStorage();
   const settingsStore = createSettingsStore(storage);
-  const boards = createBoardStore(storage);
+  const boards: Readonly<Record<GameMode, BoardStore>> = {
+    freeMove: createBoardStore(storage, 'freeMove'),
+    sprint: createBoardStore(storage, 'sprint'),
+  };
   const audio = createAudioEngine();
 
   const renderer = createRenderer(canvas, lobbyLook.yaw);
@@ -80,11 +88,20 @@ export function startBooth(app: HTMLElement): void {
     createWindowEffects(renderer.scene, renderer.windowRoots, renderer.boards, renderer.glass),
   ]);
 
-  const lobby = createLobby({ onStart: beginRun, onSettings: openSettings });
+  let currentMode: GameMode = 'freeMove';
+  let selectedMode: GameMode = 'freeMove';
+  const lobby = createLobby({
+    onStart: beginRun,
+    onSettings: openSettings,
+    onSelectMode: (mode) => {
+      selectedMode = mode;
+      showBoard();
+    },
+  });
   const hud = createHud();
   const results = createResults({
-    onSaveInitials: saveInitials,
-    onPlayAgain: beginRun,
+    onSaveNickname: saveNickname,
+    onPlayAgain: () => beginRun(currentMode),
     onLobby: backToLobby,
   });
   const settingsPanel = createSettingsPanel({
@@ -100,6 +117,7 @@ export function startBooth(app: HTMLElement): void {
   const pause = createPause(resumeRun);
   uiRoot.append(lobby.root, hud.root, results.root, settingsPanel.root, pause.root);
 
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const input = bindInput(canvas, lobbyLook, renderer.setLook, onFocusLoss);
   let lastHits = 0;
   let currentRunId = '';
@@ -108,8 +126,9 @@ export function startBooth(app: HTMLElement): void {
       const gained = state.stats.hits - lastHits;
       lastHits = state.stats.hits;
       const { yaw } = input.getLook();
+      const position = { x: state.player.x, z: state.player.z };
       for (const request of cuesForTick(events, gained)) {
-        audio.play(request.cue, panFor(request.window, yaw));
+        audio.play(request.cue, panFor(request.window, yaw, position));
       }
       for (const flash of flashesForTick(events, gained)) hud.flash(flash);
     },
@@ -117,8 +136,11 @@ export function startBooth(app: HTMLElement): void {
       const phase = flow.phase();
       if (phase !== 'playing' && phase !== 'focusLost') return;
       const look = input.getLook();
-      hud.update(buildHudView(state, look, lookedWindow(look.yaw, look.pitch)));
+      const { x, z } = state.player;
+      hud.update(buildHudView(state, look, lookedWindow(look.yaw, look.pitch, x, z)));
     },
+    onFootstep: () => audio.play('step', 0),
+    reducedMotion: () => reducedMotion.matches,
     onRunEnd: (state) => endRun(state),
   });
 
@@ -139,11 +161,19 @@ export function startBooth(app: HTMLElement): void {
         input.release();
         runLoop.clear();
         visitor.reset();
+        currentMode = 'freeMove';
+        selectedMode = 'freeMove';
         showLobby();
       },
     },
     now(),
   );
+
+  function showBoard(): void {
+    lobby.setMode(selectedMode);
+    lobby.setBoard(boards[selectedMode].load());
+    lobby.setStorageWarning(!boards[selectedMode].healthy());
+  }
 
   function showLobby(): void {
     weapon.setVisible(false);
@@ -152,13 +182,14 @@ export function startBooth(app: HTMLElement): void {
     pause.hide();
     settingsPanel.hide();
     lobby.show();
-    lobby.setBoard(boards.load());
-    lobby.setStorageWarning(!boards.healthy());
+    showBoard();
     input.setLook(lobbyLook);
   }
 
-  function beginRun(): void {
+  function beginRun(mode: GameMode): void {
     if (!flow.start(now())) return;
+    currentMode = mode;
+    selectedMode = mode;
     audio.unlock();
     lobby.hide();
     results.hide();
@@ -167,7 +198,7 @@ export function startBooth(app: HTMLElement): void {
     input.setLook(runLook);
     lastHits = 0;
     weapon.setVisible(true);
-    runLoop.startRun();
+    runLoop.startRun(mode);
     hud.show();
     input.capture();
   }
@@ -178,25 +209,27 @@ export function startBooth(app: HTMLElement): void {
     weapon.setVisible(false);
     hud.hide();
     pause.hide();
-    const saved = boards.saveRun(summarizeRun(state));
+    const store = boards[currentMode];
+    const saved = store.saveRun(summarizeRun(state));
     currentRunId = saved.record.id;
-    visitor.recordScore(state.score);
+    visitor.recordScore(state.score, currentMode);
     results.show(
       buildResultsView(state),
       recordLine({
         score: state.score,
-        personalBest: visitor.personalBest(),
+        personalBest: visitor.personalBest(currentMode),
         previousBest: saved.previousBest,
         place: saved.place,
-        saved: boards.healthy(),
+        saved: store.healthy(),
       }),
+      suggestNickname(saved.record.savedAt),
     );
   }
 
-  function saveInitials(initials: string): void {
-    const board = boards.setInitials(currentRunId, initials);
+  function saveNickname(name: string): void {
+    const board = boards[currentMode].setName(currentRunId, name);
     const entry = board.last?.id === currentRunId ? board.last : null;
-    results.setSaved(`Saved as ${entry?.initials ?? initials}`);
+    results.setSaved(`Saved as ${entry?.name ?? name}`);
   }
 
   function backToLobby(): void {
@@ -244,11 +277,12 @@ export function startBooth(app: HTMLElement): void {
       },
       snapshot: () => ({
         phase: flow.phase(),
+        selectedMode,
         settings: visitor.settings(),
         sensitivity: input.getSensitivity(),
         level: audio.level(),
         cues: audio.counts(),
-        storageHealthy: boards.healthy(),
+        storageHealthy: boards[selectedMode].healthy(),
       }),
     };
   }

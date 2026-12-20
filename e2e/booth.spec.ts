@@ -124,17 +124,15 @@ test('a run abandoned after 20 s without Resume is dropped, not saved, and the v
   await expect(page.locator('#lobby-board')).toContainText('Set the first record');
 });
 
-test('nothing from one visitor reaches the next: results, initials and settings are wiped after 25 s', async ({
+test('nothing from one visitor reaches the next: results, nickname and settings are wiped after 25 s', async ({
   page,
 }) => {
   await openGame(page);
   await startRun(page);
   await loseRun(page);
   await expect(page.locator('#results')).toBeVisible();
-  await page.locator('#enter-initials').click();
-  await page.locator('#initial-up-0').click();
-  await page.locator('#initial-up-0').click();
-  await expect(page.locator('#initial-letter-0')).toHaveText('C');
+  await page.locator('#nickname-input').fill('Visitor One');
+  await expect(page.locator('#nickname-input')).toHaveValue('Visitor One');
 
   await skipTime(page, 24_000);
   await expect(page.locator('#results')).toBeVisible();
@@ -147,8 +145,7 @@ test('nothing from one visitor reaches the next: results, initials and settings 
   await loseRun(page);
   await expect(page.locator('#results')).toBeVisible();
   await expect(page.locator('#results')).toHaveAttribute('data-stage', 'summary');
-  await page.locator('#enter-initials').click();
-  await expect(page.locator('#initial-letter-0')).toHaveText('A');
+  await expect(page.locator('#nickname-input')).toHaveValue(/^GUEST-\d{3}$/);
 
   const board = await page.evaluate((key) => window.localStorage.getItem(key), BOARD_KEY);
   const entries = (JSON.parse(board ?? '{}') as { entries: unknown[] }).entries;

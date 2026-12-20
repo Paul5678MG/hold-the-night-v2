@@ -20,8 +20,15 @@ export const BOOTH = {
 
 export const STORAGE_KEYS = {
   settings: 'htn.settings.v1',
-  board: 'htn.board.v1',
+  /** Sprint keeps the original key, so older records still load. */
+  boardSprint: 'htn.board.v1',
+  boardFreeMove: 'htn.board.freeMove.v1',
 } as const;
+
+/** Each mode has its own records and its own live board. */
+export function boardKey(mode: 'freeMove' | 'sprint'): string {
+  return mode === 'sprint' ? STORAGE_KEYS.boardSprint : STORAGE_KEYS.boardFreeMove;
+}
 
 export const BOARD = {
   /** Rows shown on the lobby and on the live board. */

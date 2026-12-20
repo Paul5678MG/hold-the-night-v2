@@ -25,6 +25,8 @@ export interface Renderer {
   glass: Mesh[];
   setBoards(windowIndex: number, count: number): void;
   setLook(state: LookState): void;
+  /** Puts the eye at the player's floor position, `lift` metres above the eye height. */
+  setPosition(x: number, z: number, lift: number): void;
   setFrameCallback(callback: ((deltaMs: number) => void) | null): void;
   dispose(): void;
 }
@@ -49,20 +51,27 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
   scene.activeCamera = camera;
 
   const materials = createMaterials(scene);
-  createCabin(scene, materials);
+  const cabin = createCabin(scene, materials);
   const windows = createWindows(scene, materials);
   createProps(scene, materials, windows.roots);
   createOutside(scene, materials);
   const rainSystems = createRain(scene, windows);
   const lighting = createLighting(scene, materials, windows.roots);
   let frameCallback: ((deltaMs: number) => void) | null = null;
+  let renderSeconds = 0;
 
   const setLook = (state: LookState): void => {
     camera.rotation.x = state.pitch;
     camera.rotation.y = state.yaw;
   };
+  const setPosition = (x: number, z: number, lift: number): void => {
+    camera.position.set(x, PLAYER.eyeHeight + lift, z);
+  };
   const renderFrame = (): void => {
-    frameCallback?.(engine.getDeltaTime());
+    const deltaMs = engine.getDeltaTime();
+    frameCallback?.(deltaMs);
+    renderSeconds += deltaMs / 1000;
+    cabin.update(renderSeconds);
     scene.render();
     canvas.dataset.drawCalls = String(instrumentation.drawCallsCounter.current);
     canvas.dataset.activeMeshes = String(scene.getActiveMeshes().length);
@@ -84,6 +93,7 @@ export function createRenderer(canvas: HTMLCanvasElement, initialYaw: number): R
     setBoards: (windowIndex, count) =>
       updateBoards(windowIndex, count, windows.boards, lighting.updateMoonPatch),
     setLook,
+    setPosition,
     setFrameCallback: (callback) => {
       frameCallback = callback;
     },

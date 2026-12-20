@@ -1,15 +1,23 @@
 import {
-  BLOCK_TICKS,
   BOARDS_PER_WINDOW,
-  RUN_TICKS,
+  MODE_TIMING,
   SCORING,
   TICK_RATE,
   UI,
   WAVE_COUNT,
+  WEAPONS,
   WINDOW_LABELS,
 } from '../config';
-import { windowYaw } from '../render/look';
-import type { EnemyPhase, GameEvent, GameState, WindowId } from '../simulation/types';
+import type { FloorPoint } from '../simulation/geometry';
+import { inBuildRange, windowCenter } from '../simulation/geometry';
+import type {
+  Enemy,
+  EnemyPhase,
+  GameEvent,
+  GameMode,
+  GameState,
+  WindowId,
+} from '../simulation/types';
 import { formatClock } from './format';
 
 const FULL_TURN = Math.PI * 2;
@@ -48,24 +56,35 @@ export interface WindowCard {
   readonly selected: boolean;
 }
 
+export interface AmmoView {
+  /** Bullets left over the magazine size, for example `6 / 8`. */
+  readonly text: string;
+  /** 25 % of the magazine or less, and not reloading. */
+  readonly low: boolean;
+  readonly reloading: boolean;
+  /** 0 to 1 while reloading, else 1. */
+  readonly progress: number;
+}
+
 export interface HudView {
   readonly wave: string;
   readonly clock: string;
   readonly score: string;
   readonly hp: number;
   readonly weapon: string;
+  readonly ammo: AmmoView;
   readonly cards: readonly WindowCard[];
   readonly warnings: readonly HudWarning[];
   readonly arrow: DangerArrow | null;
   readonly help: string | null;
 }
 
-export function waveAt(tick: number): number {
-  return Math.max(1, Math.min(WAVE_COUNT, Math.floor(tick / BLOCK_TICKS) + 1));
+export function waveAt(tick: number, mode: GameMode = 'sprint'): number {
+  return Math.max(1, Math.min(WAVE_COUNT, Math.floor(tick / MODE_TIMING[mode].blockTicks) + 1));
 }
 
-export function secondsLeft(tick: number): number {
-  return Math.max(0, Math.ceil((RUN_TICKS - tick) / TICK_RATE));
+export function secondsLeft(tick: number, mode: GameMode = 'sprint'): number {
+  return Math.max(0, Math.ceil((MODE_TIMING[mode].runTicks - tick) / TICK_RATE));
 }
 
 export function wrapAngle(angle: number): number {
@@ -77,23 +96,50 @@ function severity(phase: EnemyPhase): number {
   return SEVERITY[phase] ?? Number.POSITIVE_INFINITY;
 }
 
-/** The worst enemy: inside first, then climbing, then at a window, and the closest one on a tie. */
+/** Where an enemy is on the floor: its own spot once inside in Free Move, else its window. */
+function enemyPoint(enemy: Enemy): FloorPoint {
+  if (enemy.x !== undefined && enemy.z !== undefined) return { x: enemy.x, z: enemy.z };
+  return windowCenter(enemy.window);
+}
+
+/**
+ * The worst enemy: inside first, then climbing, then at a window, and the closest one on a tie.
+ * The angle is seen from where the player stands.
+ */
 export function dangerArrow(state: GameState, yaw: number): DangerArrow | null {
-  let worst: { window: WindowId; phase: EnemyPhase; distance: number } | null = null;
+  let worst: {
+    window: WindowId;
+    phase: EnemyPhase;
+    distance: number;
+    point: FloorPoint;
+  } | null = null;
   for (const enemy of state.enemies) {
     const level = severity(enemy.phase);
     if (!Number.isFinite(level)) continue;
+    const point = enemyPoint(enemy);
+    // Outside enemies have a lane depth, which ignores where the player is standing.
+    const distance =
+      state.mode === 'freeMove'
+        ? Math.hypot(point.x - state.player.x, point.z - state.player.z)
+        : enemy.distance;
     if (
       !worst ||
       level < severity(worst.phase) ||
-      (level === severity(worst.phase) && enemy.distance < worst.distance)
+      (level === severity(worst.phase) && distance < worst.distance)
     ) {
-      worst = { window: enemy.window, phase: enemy.phase, distance: enemy.distance };
+      worst = {
+        window: enemy.window,
+        phase: enemy.phase,
+        distance,
+        point,
+      };
     }
   }
   const kind = worst ? WARNING_BY_PHASE[worst.phase] : undefined;
   if (!worst || !kind) return null;
-  const angle = wrapAngle(windowYaw(worst.window) - yaw);
+  const { player } = state;
+  const bearing = Math.atan2(worst.point.x - player.x, worst.point.z - player.z);
+  const angle = wrapAngle(bearing - yaw);
   if (Math.abs(angle) < UI.hud.arrowHideAngle) return null;
   return { angle, window: worst.window, kind };
 }
@@ -154,6 +200,9 @@ export function helpText(state: GameState, looked: WindowId | null): string | nu
     return `GOLD BOX AT WINDOW ${WINDOW_LABELS[state.goldBox.window]} · SHOOT IT`;
   }
   if (looked !== null && (state.windows[looked]?.boards ?? BOARDS_PER_WINDOW) < BOARDS_PER_WINDOW) {
+    if (state.mode === 'freeMove') {
+      return inBuildRange(state, looked) ? 'HOLD E · PLACE BOARD' : 'GET CLOSER';
+    }
     return `WINDOW ${WINDOW_LABELS[looked]} · HOLD RIGHT TO PLACE WOOD`;
   }
   return null;
@@ -176,10 +225,22 @@ export function flashesForTick(events: readonly GameEvent[], hitsGained: number)
 }
 
 export function weaponText(state: GameState): string {
+  return UI.weaponLabels[state.player.weapon];
+}
+
+/** The ammo counter, the same in both modes. */
+export function ammoView(state: GameState): AmmoView {
   const { player } = state;
-  const name = UI.weaponLabels[player.weapon];
-  const ammo = player.reload !== null ? 'RELOADING' : String(player.ammo);
-  return `${name} · ${ammo}`;
+  const { magazine, reloadTicks } = WEAPONS[player.weapon];
+  const reloading = player.reload !== null;
+  const progress =
+    player.reload === null ? 1 : Math.min(1, Math.max(0, 1 - player.reload / reloadTicks));
+  return {
+    text: `${player.ammo} / ${magazine}`,
+    low: !reloading && player.ammo <= magazine * UI.hud.lowAmmoFraction,
+    reloading,
+    progress,
+  };
 }
 
 export function buildHudView(
@@ -188,11 +249,12 @@ export function buildHudView(
   looked: WindowId | null,
 ): HudView {
   return {
-    wave: `WAVE ${waveAt(state.tick)}`,
-    clock: formatClock(secondsLeft(state.tick)),
+    wave: `WAVE ${waveAt(state.tick, state.mode)}`,
+    clock: formatClock(secondsLeft(state.tick, state.mode)),
     score: `${Math.round(state.score)} PTS`,
     hp: Math.max(0, Math.round(state.player.hp)),
     weapon: weaponText(state),
+    ammo: ammoView(state),
     cards: windowCards(state, looked),
     warnings: hudWarnings(state),
     arrow: dangerArrow(state, look.yaw),

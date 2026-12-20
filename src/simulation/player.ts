@@ -23,6 +23,20 @@ export function isRepairing(state: GameState, input: TickInput): boolean {
 }
 
 /**
+ * Free Move: R starts a normal reload when the magazine is not full and the player is neither
+ * reloading nor building.
+ */
+export function tryReload(state: GameState, input: TickInput): void {
+  const player = state.player;
+  if (state.mode !== 'freeMove' || !input.reload) return;
+  const config = WEAPONS[player.weapon];
+  if (player.reload !== null || player.ammo >= config.magazine) return;
+  if (isRepairing(state, input)) return;
+  player.reload = config.reloadTicks;
+  state.events.push({ type: 'ReloadStart', weapon: player.weapon });
+}
+
+/**
  * The only place that decides whether a shot happens. When it does, it spends one round, sets the
  * cooldown, may start the automatic reload and returns what the caller must resolve.
  */

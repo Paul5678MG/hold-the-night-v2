@@ -314,7 +314,7 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
       z: spec.eye.z,
     }),
   );
-  leftEye.rotation.z = spec.eye.tilt;
+  leftEye.rotation.z = -spec.eye.tilt;
   const rightEye = addHead(
     makePart(sources.eyes, head, `zombie-${index}-right-eye`, spec.eye, {
       x: spec.eye.offsetX,
@@ -322,7 +322,7 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
       z: spec.eye.z,
     }),
   );
-  rightEye.rotation.z = -spec.eye.tilt;
+  rightEye.rotation.z = spec.eye.tilt;
   const nose = makeHeadDetail(
     head,
     'nose',
@@ -463,10 +463,10 @@ function createRig(scene: Scene, sources: ZombieSources, index: number): ZombieR
       { y: spec.kneePatch.y, z: spec.kneePatch.z },
       spec.kneePatch.color,
     );
-    const bootY = -spec.hip.y + spec.boot.height / 2;
-    makeBodyDetail(leg, `${side}-boot`, spec.boot, { y: bootY, z: spec.boot.z }, spec.boot.color);
+    const bootY = spec.kneeDrop - spec.hip.y + spec.boot.height / 2;
+    makeBodyDetail(knee, `${side}-boot`, spec.boot, { y: bootY, z: spec.boot.z }, spec.boot.color);
     makeBodyDetail(
-      leg,
+      knee,
       `${side}-boot-strap`,
       spec.bootStrap,
       { y: bootY + spec.bootStrap.y, z: spec.boot.z + spec.bootStrap.z },
@@ -531,8 +531,19 @@ function worldLook(x: number, y: number, z: number): { yaw: number; pitch: numbe
 
 function interpolateEnemy(previous: Enemy | undefined, current: Enemy, amount: number): Enemy {
   if (!previous || previous.phase !== current.phase) return copyEnemy(current);
+  const walked =
+    previous.x !== undefined &&
+    previous.z !== undefined &&
+    current.x !== undefined &&
+    current.z !== undefined
+      ? {
+          x: previous.x + (current.x - previous.x) * amount,
+          z: previous.z + (current.z - previous.z) * amount,
+        }
+      : {};
   return {
     ...current,
+    ...walked,
     distance: previous.distance + (current.distance - previous.distance) * amount,
     timer: previous.timer + (current.timer - previous.timer) * amount,
   };
@@ -615,8 +626,9 @@ export function createZombies(scene: Scene): ZombieViews {
     lane: number,
     tick: number,
     stateTick: number,
+    boards?: number,
   ): void => {
-    const pose: ZombiePose = zombiePose(enemy, lane, tick);
+    const pose: ZombiePose = zombiePose(enemy, lane, tick, boards);
     const age = Math.max(0, stateTick - (rig.fallStartTick ?? stateTick));
     if (enemy.phase === 'dead') {
       const progressTimer = Math.min(ACTORS.effects.fallTicks, age);
@@ -658,8 +670,8 @@ export function createZombies(scene: Scene): ZombieViews {
     rig.rightElbow.rotation.x = pose.joints.rightElbow;
     rig.leftLeg.rotation.x = pose.joints.leftLeg;
     rig.rightLeg.rotation.x = pose.joints.rightLeg;
-    rig.leftKnee.rotation.x = pose.joints.leftKnee;
-    rig.rightKnee.rotation.x = pose.joints.rightKnee;
+    rig.leftKnee.rotation.x = -pose.joints.leftKnee;
+    rig.rightKnee.rotation.x = -pose.joints.rightKnee;
   };
 
   const view: ZombieViews = {
@@ -694,7 +706,14 @@ export function createZombies(scene: Scene): ZombieViews {
         if (displayEnemy.phase === 'dead') {
           displayEnemy.timer = Math.max(0, state.tick + alpha - (rig.fallStartTick ?? state.tick));
         }
-        applyPose(rig, displayEnemy, rig.laneIndex, tick, state.tick + alpha);
+        applyPose(
+          rig,
+          displayEnemy,
+          rig.laneIndex,
+          tick,
+          state.tick + alpha,
+          state.windows[enemy.window]?.boards,
+        );
       }
 
       for (const rig of rigs) {

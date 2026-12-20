@@ -21,7 +21,7 @@ test('after the first load the game and the live board open again offline, even 
     .toBeGreaterThan(10);
 
   const board = await context.newPage();
-  await board.goto('/leaderboard/');
+  await board.goto('/leaderboard/?sprint');
   await expect(board.locator('#lb-top')).toBeVisible();
   await board.reload();
   await expect(board.locator('#lb-top')).toBeVisible();

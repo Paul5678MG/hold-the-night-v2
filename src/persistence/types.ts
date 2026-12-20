@@ -3,8 +3,8 @@ export type RunOutcome = 'survived' | 'overrun';
 /** One finished run, as kept on disk. */
 export interface RunRecord {
   readonly id: string;
-  /** Three capital letters, or `---` when the visitor skipped. */
-  readonly initials: string;
+  /** The nickname, or `---` when the visitor skipped. Older records held three initials. */
+  readonly name: string;
   readonly score: number;
   /** Blocks cleared, 0 to 5. */
   readonly cleared: number;

@@ -9,7 +9,8 @@ const root = document.getElementById('board');
 if (root instanceof HTMLElement) {
   applyTheme(document.documentElement);
   const storage = createBrowserStorage();
-  const view = createBoardView(root);
-  watchBoard(storage, (board) => view.render(board, storage.healthy()));
+  const mode = new URLSearchParams(window.location.search).has('sprint') ? 'sprint' : 'freeMove';
+  const view = createBoardView(root, mode);
+  watchBoard(storage, mode, (board) => view.render(board, storage.healthy()));
 }
 registerOffline();

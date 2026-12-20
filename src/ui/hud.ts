@@ -59,9 +59,19 @@ export function createHud(): HudScreen {
     return node;
   });
   const weapon = chip('weapon label', 'hud-weapon');
+  const ammo = chip('ammo', 'hud-ammo');
+  const ammoCount = el('span', 'ammo-count');
+  ammoCount.id = 'hud-ammo-count';
+  const ammoWarning = el('span', 'ammo-warning label');
+  ammoWarning.id = 'hud-ammo-warning';
+  const ammoBar = el('span', 'ammo-bar');
+  ammoBar.id = 'hud-ammo-bar';
+  const ammoFill = el('i', 'ammo-fill');
+  ammoBar.append(ammoFill);
+  ammo.append(ammoCount, ammoWarning, ammoBar);
   const damage = el('div', 'damage-flash');
 
-  root.append(damage, wave, clock, score, warnings, crosshair, help, hp, cards, weapon);
+  root.append(damage, wave, clock, score, warnings, crosshair, help, hp, cards, ammo, weapon);
 
   const timers = new Map<'crosshair' | 'damage', number>();
   const flashFor = (
@@ -119,6 +129,11 @@ export function createHud(): HudScreen {
       setText(score, view.score);
       setText(hp, `♥ ${view.hp}`);
       setText(weapon, view.weapon);
+      setText(ammoCount, view.ammo.text);
+      setText(ammoWarning, view.ammo.reloading ? 'RELOADING' : view.ammo.low ? 'LOW AMMO' : '');
+      ammo.dataset['state'] = view.ammo.reloading ? 'reloading' : view.ammo.low ? 'low' : 'ok';
+      setHidden(ammoBar, !view.ammo.reloading);
+      ammoFill.style.width = `${(view.ammo.progress * 100).toFixed(1)}%`;
       setClass(hp, 'low', view.hp <= 30);
 
       warningNodes.forEach((node, index) => {

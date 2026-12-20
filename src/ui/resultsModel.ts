@@ -1,4 +1,4 @@
-import { RUN_SECONDS, TICK_RATE } from '../config';
+import { MODE_TIMING, TICK_RATE } from '../config';
 import { getMetrics } from '../simulation/metrics';
 import type { GameState } from '../simulation/types';
 import type { RunOutcome } from '../persistence/types';
@@ -58,7 +58,7 @@ export function summarizeRun(state: GameState): RunSummary {
     damage: state.stats.damageTaken,
     accuracy: shots === 0 ? 0 : hits / shots,
     status: state.status === 'survived' ? 'survived' : 'overrun',
-    wave: waveAt(state.tick),
+    wave: waveAt(state.tick, state.mode),
     kills: state.stats.kills,
   };
 }
@@ -66,12 +66,13 @@ export function summarizeRun(state: GameState): RunSummary {
 export function buildResultsView(state: GameState): ResultsView {
   const metrics = getMetrics(state);
   const survived = state.status === 'survived';
-  const seconds = Math.min(RUN_SECONDS, state.tick / TICK_RATE);
+  const seconds = Math.min(MODE_TIMING[state.mode].runSeconds, state.tick / TICK_RATE);
+  const modeName = state.mode === 'freeMove' ? 'FREE MOVE' : 'EVENT SPRINT';
   return {
-    heading: `EVENT SPRINT / ${survived ? 'SURVIVED' : 'OVERRUN'}`,
+    heading: `${modeName} / ${survived ? 'SURVIVED' : 'OVERRUN'}`,
     score: `${formatScore(state.score)} PTS`,
     rows: [
-      { label: 'Wave', value: String(waveAt(state.tick)) },
+      { label: 'Wave', value: String(waveAt(state.tick, state.mode)) },
       { label: 'Kills', value: String(state.stats.kills) },
       { label: 'Headshots', value: String(state.stats.headshots) },
       { label: 'Aim', value: formatPercent(metrics.aim) },

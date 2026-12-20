@@ -1,7 +1,7 @@
-import type { EnemyKind, WeaponId } from '../config';
+import type { EnemyKind, GameMode, WeaponId } from '../config';
 import type { GameEvent } from './events';
 
-export type { EnemyKind, WeaponId };
+export type { EnemyKind, GameMode, WeaponId };
 export type { GameEvent };
 
 /** Window letters A, B, C, D. */
@@ -19,6 +19,10 @@ export interface TickInput {
   readonly fireEdge: boolean;
   /** Right button is held and the player looks at this window. */
   readonly repairWindow: WindowId | null;
+  /** Free Move: walking, relative to the view. Each axis from -1 to 1. */
+  readonly move?: { readonly forward: number; readonly right: number; readonly yaw: number };
+  /** Free Move: R went down this tick. */
+  readonly reload?: boolean;
 }
 
 export interface FireRequest {
@@ -46,6 +50,10 @@ export interface Enemy {
   distance: number;
   /** Ticks spent on the current action: boards, climbing or hitting the player. */
   timer: number;
+  /** Free Move, once inside: position on the floor, and the direction it faces. */
+  x?: number;
+  z?: number;
+  heading?: number;
 }
 
 export interface ScheduledSpawn {
@@ -73,6 +81,9 @@ export interface WindowState {
 
 export interface PlayerState {
   hp: number;
+  /** Position on the floor in metres, from the centre of the cabin. Fixed at 0 in Sprint. */
+  x: number;
+  z: number;
   weapon: WeaponId;
   ammo: number;
   /** First tick at which the weapon may fire again. Can be fractional (Arc Rifle). */
@@ -104,6 +115,7 @@ export interface Stats {
 }
 
 export interface GameState {
+  readonly mode: GameMode;
   tick: number;
   status: RunStatus;
   player: PlayerState;

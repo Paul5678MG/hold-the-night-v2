@@ -1,11 +1,19 @@
 import { BOARDS_PER_WINDOW, SCORING } from '../config';
+import { inBuildRange } from './geometry';
 import { closeIncident } from './metrics';
 import type { GameState, TickInput, WindowId } from './types';
 import { getWindow } from './windows';
 
-/** Repair cannot start while reloading or on a window that already has all its boards. */
+/**
+ * Repair cannot start while reloading, on a window that already has all its boards, or (in Free
+ * Move) farther than 3.5 m from the window.
+ */
 export function canRepair(state: GameState, window: WindowId): boolean {
-  return state.player.reload === null && getWindow(state, window).boards < BOARDS_PER_WINDOW;
+  return (
+    state.player.reload === null &&
+    getWindow(state, window).boards < BOARDS_PER_WINDOW &&
+    inBuildRange(state, window)
+  );
 }
 
 /**

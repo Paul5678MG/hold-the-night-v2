@@ -1,7 +1,18 @@
 import { AUDIO } from '../config';
 import type { SoundCue } from '../config';
 import { windowYaw } from '../render/look';
+import { windowCenter } from '../simulation/geometry';
 import type { GameEvent, WindowId } from '../simulation/types';
+
+interface FloorPosition {
+  readonly x: number;
+  readonly z: number;
+}
+
+function bearingToWindow(window: WindowId, from: FloorPosition): number {
+  const centre = windowCenter(window);
+  return Math.atan2(centre.x - from.x, centre.z - from.z);
+}
 
 export interface CueRequest {
   readonly cue: SoundCue;
@@ -9,10 +20,21 @@ export interface CueRequest {
   readonly window: WindowId | null;
 }
 
-/** -maxPan (left) to +maxPan (right) for a sound at a window, seen from where the player looks. */
-export function panFor(window: WindowId | null, lookYaw: number): number {
+/**
+ * -maxPan (left) to +maxPan (right) for a sound at a window, seen from where the player stands
+ * (the centre unless a position is given) and looks.
+ */
+export function panFor(
+  window: WindowId | null,
+  lookYaw: number,
+  position: FloorPosition | null = null,
+): number {
   if (window === null) return 0;
-  return Math.sin(windowYaw(window) - lookYaw) * AUDIO.maxPan;
+  const bearing =
+    position === null || (position.x === 0 && position.z === 0)
+      ? windowYaw(window)
+      : bearingToWindow(window, position);
+  return Math.sin(bearing - lookYaw) * AUDIO.maxPan;
 }
 
 /**

@@ -71,7 +71,9 @@ describe('zombiePose', () => {
     const landing = zombiePose({ ...climber, timer: SCORING.climbTicks }, 0, 78);
 
     expect(start.z).toBe(WORLD.waitZ);
-    expect(vault.y).toBeCloseTo(WORLD.opening.sill - ACTORS.zombie.rig.chestY);
+    expect(vault.y).toBeCloseTo(
+      WORLD.opening.sill - ACTORS.zombie.rig.chestY + ACTORS.zombie.gait.climbClearance,
+    );
     expect(landing.z).toBe(WORLD.landZ);
     expect(landing.y).toBeCloseTo(0);
     expect(vault.joints.pelvis).toBe(1.14);
@@ -90,7 +92,9 @@ describe('zombiePose', () => {
     const falling = zombiePose({ ...climber, timer: 70 }, 0, 70);
 
     expect(rising.y).toBeGreaterThan(0);
-    expect(high.y).toBeCloseTo(WORLD.opening.sill - ACTORS.zombie.rig.chestY);
+    expect(high.y).toBeCloseTo(
+      WORLD.opening.sill - ACTORS.zombie.rig.chestY + ACTORS.zombie.gait.climbClearance,
+    );
     expect(falling.y).toBeGreaterThan(0);
     expect(falling.y).toBeLessThan(high.y);
   });
@@ -102,6 +106,13 @@ describe('zombiePose', () => {
     expect(inside.yaw).toBeCloseTo(0);
   });
 
+  it('keeps eyes in front of the brows and hands near the shoulders during a vault', () => {
+    const { eye, brow } = ACTORS.zombie.rig;
+    expect(eye.z - eye.depth / 2).toBeLessThan(brow.z - brow.depth / 2);
+    const { joints } = zombiePose(enemy('climbing', { timer: 39 }), 0, 39);
+    expect(Math.abs(joints.leftArmSpread)).toBeLessThan(0.3);
+    expect(joints.leftArm + joints.torso).toBeGreaterThan(1);
+  });
   it('reaches both arms forward toward the boards while attacking', () => {
     const attacker = zombiePose(enemy('attacking', { timer: 20 }), 0, 20);
 
@@ -110,6 +121,13 @@ describe('zombiePose', () => {
     expect(attacker.joints.torso).toBeLessThan(0);
   });
 
+  it('targets the last intact board at the end of the strike', () => {
+    const e = enemy('attacking', { timer: 89 });
+    const high = zombiePose(e, 0, 89, 1),
+      low = zombiePose(e, 0, 89, 3);
+    expect(high.y).toBeGreaterThan(low.y);
+    expect(high.joints.leftArm).toBeGreaterThan(low.joints.leftArm);
+  });
   it('accelerates a dead zombie through the 25-tick side fall and sink', () => {
     const fallen = zombiePose(enemy('dead', { hp: 0, timer: 12.5 }), 0, 12.5);
     const complete = zombiePose(enemy('dead', { hp: 0, timer: 25 }), 0, 25);

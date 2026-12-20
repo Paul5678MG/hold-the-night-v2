@@ -4,40 +4,37 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
-import { SCENE, WINDOW_LABELS, WORLD } from '../config';
+import { CABIN, SCENE, WINDOW_LABELS, WORLD } from '../config';
 import { createRng } from './rng';
+import { woodLight } from './woodLight';
 
 export interface RenderMaterials {
-  wood: StandardMaterial;
-  floor: StandardMaterial;
-  beam: StandardMaterial;
-  ceiling: StandardMaterial;
-  backing: StandardMaterial;
-  trim: StandardMaterial;
-  door: StandardMaterial;
-  crate: StandardMaterial;
+  /** All cabin wood: unlit, light baked into vertex colours, grain from a neutral texture. */
+  bakedWood: StandardMaterial;
   boards: StandardMaterial[];
   glass: StandardMaterial;
   glassStreak: StandardMaterial;
   metal: StandardMaterial;
   lanternGlow: StandardMaterial;
-  lanternPool: StandardMaterial;
+  lanternFrame: StandardMaterial;
   map: StandardMaterial;
   signs: Record<(typeof WINDOW_LABELS)[number], StandardMaterial>;
   rustFlag: StandardMaterial;
   slateFlag: StandardMaterial;
   moonPatch: StandardMaterial;
   moonDisc: StandardMaterial;
+  moonHalo: StandardMaterial;
   outsideGround: StandardMaterial;
   treeTrunk: StandardMaterial;
   treeFoliageLayers: StandardMaterial[];
 }
 
+/** Letters of 3 x 5 blocks. */
 const GLYPHS: Record<(typeof WINDOW_LABELS)[number], readonly string[]> = {
-  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
-  B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
-  C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'],
-  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  A: ['010', '101', '111', '101', '101'],
+  B: ['110', '101', '110', '101', '110'],
+  C: ['011', '100', '100', '100', '011'],
+  D: ['110', '101', '101', '101', '110'],
 };
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -122,30 +119,91 @@ function createWoodTexture(scene: Scene): DynamicTexture {
   return texture;
 }
 
-function createSignTexture(scene: Scene, label: (typeof WINDOW_LABELS)[number]): DynamicTexture {
-  const size = 128;
-  const texture = new DynamicTexture(`sign-${label}-texture`, { width: size, height: size }, scene);
+/** A neutral grain: soft bands and lines along the board, a few knots, dark joints. */
+function createGrainTexture(scene: Scene): DynamicTexture {
+  const width = 1024;
+  const height = 512;
+  const strips = CABIN.grain.strips;
+  const stripHeight = height / strips;
+  const random = createRng(CABIN.grain.seed);
+  const texture = new DynamicTexture('wood-neutral-grain', { width, height }, scene, true);
   const context = texture.getContext();
-  context.fillStyle = '#6e4a2c';
-  context.fillRect(0, 0, size, size);
-  context.fillStyle = '#9a6a40';
-  context.fillRect(4, 4, size - 8, 4);
-  context.fillStyle = '#1a1410';
-  context.fillRect(12, 12, size - 24, size - 24);
+  const grey = (value: number): string => {
+    const channel = Math.round(Math.max(0, Math.min(1, value)) * 255);
+    return `rgb(${channel}, ${channel}, ${channel})`;
+  };
+
+  for (let strip = 0; strip < strips; strip += 1) {
+    const top = strip * stripHeight;
+    context.fillStyle = grey(0.97);
+    context.fillRect(0, top, width, stripHeight);
+    for (let band = 0; band < 6; band += 1) {
+      context.fillStyle = grey(0.9 + random() * 0.1);
+      context.fillRect(0, top + random() * stripHeight, width, 3 + random() * 8);
+    }
+    for (let line = 0; line < 12; line += 1) {
+      const y = top + 5 + random() * (stripHeight - 10);
+      const amplitude = 0.6 + random() * 2.2;
+      const frequency = 0.004 + random() * 0.01;
+      const phase = random() * Math.PI * 2;
+      context.strokeStyle = grey(random() < 0.7 ? 0.8 : 1);
+      context.lineWidth = 0.6 + random() * 1.2;
+      context.beginPath();
+      context.moveTo(0, y);
+      for (let x = 16; x <= width; x += 16) {
+        context.lineTo(x, y + Math.sin(x * frequency + phase) * amplitude);
+      }
+      context.stroke();
+    }
+    const knots = strip % CABIN.grain.knotStride === 0 ? 1 : 0;
+    for (let knot = 0; knot < knots; knot += 1) {
+      const x = 60 + random() * (width - 120);
+      const y = top + stripHeight * (0.3 + random() * 0.4);
+      const radius = 4 + random() * 4;
+      for (let ring = 2; ring >= 0; ring -= 1) {
+        context.fillStyle = grey(CABIN.grain.knotShade[ring % 2] ?? 1);
+        context.beginPath();
+        context.save();
+        context.translate(x, y);
+        context.scale(1.6 + ring, 1 + ring * 0.5);
+        context.arc(0, 0, radius, 0, Math.PI * 2);
+        context.restore();
+        context.fill();
+      }
+    }
+    context.fillStyle = grey(0.55);
+    context.fillRect(0, top, width, 3);
+    context.fillRect(0, top + stripHeight - 3, width, 3);
+  }
+
+  texture.wrapU = Texture.WRAP_ADDRESSMODE;
+  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  texture.anisotropicFilteringLevel = 4;
+  texture.update();
+  return texture;
+}
+
+function createSignTexture(scene: Scene, label: (typeof WINDOW_LABELS)[number]): DynamicTexture {
+  const sign = CABIN.sign;
+  const width = 144;
+  const height = Math.round((width * sign.height) / sign.width);
+  const texture = new DynamicTexture(`sign-${label}-texture`, { width, height }, scene);
+  const context = texture.getContext();
+  const border = 9;
+  context.fillStyle = sign.frame;
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = sign.color;
+  context.fillRect(border, border, width - border * 2, height - border * 2);
 
   const glyph = GLYPHS[label];
-  const cell = 12;
-  const left = (size - cell * 5) / 2;
-  const top = (size - cell * 7) / 2;
+  const cell = 22;
+  const left = (width - cell * 3) / 2;
+  const top = (height - cell * 5) / 2;
+  context.fillStyle = sign.letter;
   glyph.forEach((row, rowIndex) => {
     [...row].forEach((pixel, columnIndex) => {
       if (pixel !== '1') return;
-      const x = left + columnIndex * cell;
-      const y = top + rowIndex * cell;
-      context.fillStyle = WORLD.sign.color;
-      context.fillRect(x, y, cell - 1, cell - 1);
-      context.fillStyle = '#c9965a';
-      context.fillRect(x, y + cell - 4, cell - 1, 3);
+      context.fillRect(left + columnIndex * cell, top + rowIndex * cell, cell - 1, cell - 1);
     });
   });
 
@@ -158,12 +216,9 @@ function createMapTexture(scene: Scene): DynamicTexture {
   const height = 320;
   const texture = new DynamicTexture('map-paper-texture', { width, height }, scene, true);
   const context = texture.getContext();
-  context.fillStyle = '#cdbb92';
+  context.fillStyle = CABIN.map.parchment;
   context.fillRect(0, 0, width, height);
-  context.strokeStyle = '#6a5640';
-  context.lineWidth = 6;
-  context.strokeRect(10, 10, width - 20, height - 20);
-  context.fillStyle = '#3a2f26';
+  context.fillStyle = CABIN.map.frame;
   for (const [x, y] of [
     [22, 22],
     [width - 30, 22],
@@ -183,7 +238,7 @@ function createMapTexture(scene: Scene): DynamicTexture {
     context.stroke();
   }
 
-  context.strokeStyle = '#8f3931';
+  context.strokeStyle = CABIN.map.trail;
   context.lineWidth = 6;
   context.beginPath();
   context.moveTo(150, 60);
@@ -232,39 +287,10 @@ function createSoftTexture(
   return texture;
 }
 
-function createLanternTexture(scene: Scene): DynamicTexture {
-  const size = 128;
-  const texture = new DynamicTexture(
-    'lantern-glow-texture',
-    { width: size, height: size },
-    scene,
-    true,
-  );
-  const image = new ImageData(size, size);
-  const inner = hexToRgb(SCENE.lantern.color);
-  const outer = hexToRgb(SCENE.lantern.edgeColor);
-
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const distance = Math.min(1, Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2);
-      const brightness = (1 - distance) ** SCENE.lantern.poolFalloffExponent;
-      const offset = (y * size + x) * 4;
-      for (let channel = 0; channel < 3; channel += 1) {
-        const innerChannel = inner[channel] ?? 0;
-        const outerChannel = outer[channel] ?? 0;
-        image.data[offset + channel] = Math.round(
-          (innerChannel + (outerChannel - innerChannel) * distance) * brightness,
-        );
-      }
-      image.data[offset + 3] = 255;
-    }
-  }
-
-  texture.getContext().putImageData(image, 0, 0);
-  texture.wrapU = Texture.CLAMP_ADDRESSMODE;
-  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  texture.update();
-  return texture;
+/** Unlit diffuse colour for flat props, from the baked wood light at a wall-local point. */
+function bakedTint(x: number, y: number, z: number): Color3 {
+  const [r, g, b] = woodLight({ x, y, z }, [1, 1, 1]);
+  return new Color3(Math.min(1, r), Math.min(1, g), Math.min(1, b));
 }
 
 function smoothEdge(t: number, edge: number): number {
@@ -315,20 +341,14 @@ function additiveMaterial(
 
 export function createMaterials(scene: Scene): RenderMaterials {
   const woodTexture = createWoodTexture(scene);
-  const wood = woodMaterial(scene, 'wood-material', woodTexture, SCENE.palette.woodTint);
-  const floor = woodMaterial(scene, 'floor-material', woodTexture, SCENE.palette.floorTint);
-  const beam = woodMaterial(scene, 'beam-material', woodTexture, SCENE.palette.beamTint);
-  const ceiling = woodMaterial(scene, 'ceiling-material', woodTexture, SCENE.palette.ceilingTint);
-  const trim = woodMaterial(scene, 'trim-material', woodTexture, SCENE.palette.trimTint);
-  const door = woodMaterial(scene, 'door-material', woodTexture, SCENE.palette.doorTint);
-  const crate = woodMaterial(scene, 'crate-material', woodTexture, SCENE.palette.crateTint);
-  wood.emissiveColor = Color3.FromHexString(SCENE.palette.woodLift);
-  floor.emissiveColor = Color3.FromHexString(SCENE.palette.floorLift);
-  beam.emissiveColor = Color3.FromHexString(SCENE.palette.beamLift);
-  door.emissiveColor = Color3.FromHexString(SCENE.palette.doorLift);
-  crate.emissiveColor = Color3.FromHexString(SCENE.crates.bodyLift);
-  trim.emissiveColor = Color3.FromHexString(SCENE.crates.frameLift);
-  const backing = colorMaterial(scene, 'wall-backing-material', SCENE.palette.backing);
+  const bakedWood = new StandardMaterial('cabin-baked-wood-material', scene);
+  bakedWood.diffuseTexture = createGrainTexture(scene);
+  bakedWood.diffuseColor = Color3.White();
+  // Unlit StandardMaterial still needs a light term to show the vertex colors.
+  bakedWood.emissiveColor = Color3.White();
+  bakedWood.linkEmissiveWithDiffuse = true;
+  bakedWood.specularColor = Color3.Black();
+  bakedWood.disableLighting = true;
 
   const boards = WORLD.boards.colors.map((_, index) =>
     woodMaterial(
@@ -354,34 +374,36 @@ export function createMaterials(scene: Scene): RenderMaterials {
   const metal = colorMaterial(scene, 'metal-material', SCENE.palette.metal);
   metal.specularColor = Color3.Black();
 
-  const lanternGlow = colorMaterial(scene, 'lantern-glow-material', SCENE.palette.lantern);
-  lanternGlow.emissiveColor = Color3.FromHexString(SCENE.lantern.color);
+  const lanternGlow = colorMaterial(scene, 'lantern-glow-material', CABIN.lantern.body);
+  lanternGlow.emissiveColor = Color3.FromHexString(CABIN.lantern.body);
   lanternGlow.disableLighting = true;
+  const lanternFrame = colorMaterial(scene, 'lantern-frame-material', CABIN.lantern.frame);
 
-  const lanternPool = additiveMaterial(
-    scene,
-    'lantern-pool-material',
-    createLanternTexture(scene),
-    SCENE.lantern.glowAlpha,
-  );
-
+  const innerFace = WORLD.wallPlane - WORLD.structure.wallThickness / 2;
   const map = new StandardMaterial('map-material', scene);
   map.diffuseTexture = createMapTexture(scene);
+  map.diffuseColor = bakedTint(CABIN.map.x, CABIN.map.y, innerFace - 0.045);
   map.specularColor = Color3.Black();
+  map.disableLighting = true;
+  map.emissiveColor = map.diffuseColor.clone();
   map.backFaceCulling = false;
 
+  const signTint = bakedTint(0, CABIN.sign.y, CABIN.sign.z);
   const signs = Object.fromEntries(
     WINDOW_LABELS.map((label) => {
       const material = new StandardMaterial(`sign-${label}-material`, scene);
       material.diffuseTexture = createSignTexture(scene, label);
-      material.emissiveColor = Color3.FromHexString('#5a4a3a');
+      material.diffuseColor = signTint;
+      material.emissiveColor = Color3.White();
       material.specularColor = Color3.Black();
+      material.disableLighting = true;
       return [label, material];
     }),
   ) as RenderMaterials['signs'];
 
-  const rustFlag = colorMaterial(scene, 'rust-flag-material', SCENE.palette.flagRust);
-  const slateFlag = colorMaterial(scene, 'slate-flag-material', SCENE.palette.flagSlate);
+  const [rustColor, slateColor] = CABIN.flags;
+  const rustFlag = colorMaterial(scene, 'rust-flag-material', rustColor);
+  const slateFlag = colorMaterial(scene, 'slate-flag-material', slateColor);
   rustFlag.backFaceCulling = false;
   slateFlag.backFaceCulling = false;
 
@@ -399,10 +421,20 @@ export function createMaterials(scene: Scene): RenderMaterials {
     SCENE.moon.patchAlpha,
   );
 
-  const moonDisc = colorMaterial(scene, 'moon-disc-material', SCENE.palette.moon);
-  moonDisc.emissiveColor = Color3.FromHexString(SCENE.palette.moon);
+  const moonDisc = colorMaterial(scene, 'moon-disc-material', CABIN.sky.moon.color);
+  moonDisc.emissiveColor = Color3.FromHexString(CABIN.sky.moon.color);
   moonDisc.disableLighting = true;
   moonDisc.fogEnabled = false;
+  const moonHalo = additiveMaterial(
+    scene,
+    'moon-halo-material',
+    createSoftTexture(scene, 'moon-halo-texture', CABIN.sky.moon.halo, (u, v) => {
+      const distance = Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2);
+      return (1 - distance) ** 2;
+    }),
+    CABIN.sky.moon.haloAlpha,
+  );
+  moonHalo.fogEnabled = false;
 
   const outsideGround = colorMaterial(scene, 'outside-ground-material', SCENE.palette.ground);
   const treeTrunk = colorMaterial(scene, 'tree-trunk-material', '#1a120c');
@@ -413,20 +445,13 @@ export function createMaterials(scene: Scene): RenderMaterials {
   });
 
   const interiorMaterials = [
-    wood,
-    floor,
-    beam,
-    ceiling,
-    backing,
-    trim,
-    door,
-    crate,
+    bakedWood,
     ...boards,
     glass,
     glassStreak,
     metal,
     lanternGlow,
-    lanternPool,
+    lanternFrame,
     map,
     ...Object.values(signs),
     rustFlag,
@@ -444,26 +469,20 @@ export function createMaterials(scene: Scene): RenderMaterials {
   }
 
   return {
-    wood,
-    floor,
-    beam,
-    ceiling,
-    backing,
-    trim,
-    door,
-    crate,
+    bakedWood,
     boards,
     glass,
     glassStreak,
     metal,
     lanternGlow,
-    lanternPool,
+    lanternFrame,
     map,
     signs,
     rustFlag,
     slateFlag,
     moonPatch,
     moonDisc,
+    moonHalo,
     outsideGround,
     treeTrunk,
     treeFoliageLayers,

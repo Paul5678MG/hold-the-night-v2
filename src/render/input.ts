@@ -1,4 +1,6 @@
 import { SCENE } from '../config';
+import { GAME_KEYS, createKeyTracker } from './keys';
+import type { KeyState } from './keys';
 import { applyLook } from './look';
 import type { LookState } from './look';
 
@@ -11,7 +13,11 @@ export interface MouseState {
 
 export interface InputBinding {
   read(): MouseState;
+  /** Free Move keys: WASD, arrows, hold E and the R press. Empty when not captured. */
+  keys(): KeyState;
   consumeEdge(): void;
+  /** The R press of this frame has been sent to the simulation. */
+  consumeReload(): void;
   getLook(): LookState;
   setLook(state: LookState): void;
   /** Takes the mouse. Call from the click on a button, so the click itself never fires. */
@@ -37,11 +43,14 @@ export function bindInput(
   let leftEdge = false;
   let right = false;
   let sensitivity = 1;
+  const keyTracker = createKeyTracker();
 
+  /** Mouse buttons and keyboard keys: losing focus must clear all of them at once. */
   const clearButtons = (): void => {
     left = false;
     leftEdge = false;
     right = false;
+    keyTracker.clear();
   };
 
   const requestLock = async (): Promise<void> => {
@@ -88,6 +97,22 @@ export function bindInput(
     if (event.button === 2) right = false;
   };
 
+  const isTyping = (target: EventTarget | null): boolean =>
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable);
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (!captured || isTyping(event.target) || !GAME_KEYS.includes(event.code)) return;
+    event.preventDefault();
+    // Repeats from a key held through blur must not restart movement after Resume.
+    if (!event.repeat) keyTracker.down(event.code);
+  };
+
+  const handleKeyUp = (event: KeyboardEvent): void => {
+    keyTracker.up(event.code);
+  };
+
   const handleMouseMove = (event: MouseEvent): void => {
     if (!captured || document.pointerLockElement !== canvas) return;
     look = applyLook(look, event.movementX, event.movementY, SCENE.look.sensitivity * sensitivity);
@@ -108,6 +133,8 @@ export function bindInput(
   canvas.addEventListener('pointerdown', handlePointerDown);
   document.addEventListener('pointerup', handlePointerUp);
   document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('keydown', handleKeyDown);
+  document.addEventListener('keyup', handleKeyUp);
   document.addEventListener('pointerlockchange', handlePointerLockChange);
   document.addEventListener('visibilitychange', handleVisibility);
   window.addEventListener('blur', loseFocus);
@@ -116,9 +143,11 @@ export function bindInput(
 
   return {
     read: () => ({ captured, left, leftEdge, right }),
+    keys: () => keyTracker.read(),
     consumeEdge: () => {
       leftEdge = false;
     },
+    consumeReload: () => keyTracker.consumeReload(),
     getLook: () => ({ ...look }),
     setLook: (state) => {
       look = { ...state };
@@ -134,6 +163,8 @@ export function bindInput(
       canvas.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keyup', handleKeyUp);
       document.removeEventListener('pointerlockchange', handlePointerLockChange);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', loseFocus);

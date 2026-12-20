@@ -36,6 +36,8 @@ export const UI = {
     arrowRadiusPx: 38,
     maxWarnings: 3,
     helpReloadDecimals: 1,
+    /** The ammo counter turns to the danger colour at this share of the magazine or less. */
+    lowAmmoFraction: 0.25,
   },
   pause: {
     countdownRefreshMs: 250,
@@ -44,10 +46,27 @@ export const UI = {
     sensitivityStep: 0.05,
     volumeStep: 0.05,
   },
-  initials: {
-    length: 3,
-    firstLetter: 'A',
-    alphabet: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  nickname: {
+    minLength: 2,
+    maxLength: 12,
+    /** Shown for a run whose visitor did not save a name, and for older skipped records. */
     placeholder: '---',
+    guestPrefix: 'GUEST-',
+    guestDigits: 3,
+    /** A short built-in list, matched without case, spaces, dashes, underscores or digit look-alikes. */
+    blockedWords: [
+      'fuck',
+      'shit',
+      'bitch',
+      'cunt',
+      'slut',
+      'whore',
+      'nazi',
+      'rape',
+      'dick',
+      'cock',
+      'pussy',
+      'asshole',
+    ],
   },
 } as const;

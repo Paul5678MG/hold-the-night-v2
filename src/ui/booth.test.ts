@@ -7,6 +7,16 @@ import { createBoothFlow } from './flow';
 import { createVisitorSession } from './visitor';
 
 const SECOND = 1000;
+it('keeps personal records per mode and clears both on visitor reset', () => {
+  const { visitor } = setup();
+  visitor.recordScore(900, 'sprint');
+  visitor.recordScore(200, 'freeMove');
+  expect(visitor.personalBest('freeMove')).toBe(200);
+  expect(visitor.personalBest('sprint')).toBe(900);
+  visitor.reset();
+  expect(visitor.personalBest('freeMove')).toBe(0);
+  expect(visitor.personalBest('sprint')).toBe(0);
+});
 
 function fakeStorage(): Storage {
   const data = new Map<string, string>();
@@ -67,7 +77,7 @@ describe('idle reset', () => {
   it('returns to the lobby after 25 s with the defaults and no personal best', () => {
     const { visitor, store, flow, events, applied } = setup();
     visitor.update({ volume: 0.1, sensitivity: 1.9, muted: true });
-    visitor.recordScore(4000);
+    visitor.recordScore(4000, 'sprint');
     flow.start(0);
     flow.runEnded(1000);
     expect(flow.phase()).toBe('results');
@@ -82,7 +92,7 @@ describe('idle reset', () => {
     expect(visitor.settings()).toEqual(defaultSettings());
     expect(store.load()).toEqual(defaultSettings());
     expect(applied.at(-1)).toEqual(defaultSettings());
-    expect(visitor.personalBest()).toBe(0);
+    expect(visitor.personalBest('sprint')).toBe(0);
   });
 
   it('counts activity on the lobby and on results as not idle', () => {
