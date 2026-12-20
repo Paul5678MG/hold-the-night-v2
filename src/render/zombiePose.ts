@@ -40,7 +40,7 @@ function laneOffset(laneIndex: number): number {
   return offsets[index] ?? 0;
 }
 
-export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): ZombiePose {
+export function zombiePose(enemy: Enemy, laneIndex: number, tick: number, boards = 2): ZombiePose {
   const kind = enemy.kind;
   const gait = ACTORS.zombie.gait;
   const phase = tick * gait.walkPhasePerTick * ENEMIES[kind].speed + enemy.id;
@@ -123,12 +123,20 @@ export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): Zombi
       );
       joints.torso = -gait.boardChestLean;
       joints.head = gait.boardHeadTilt;
+      // Raise both hands, then bring them down toward the next intact plank.
+      const height = WORLD.boards.heights[boards - 1] ?? WORLD.boards.heights[1];
+      const target = height - WORLD.boards.heights[1];
+      const arc = Math.sin(Math.PI * strikeProgress);
+      joints.torsoTwist = gait.boardTwist * reachProgress;
       joints.leftArm =
-        gait.armForward + reachProgress * gait.boardReach + strikeProgress * gait.boardStrike;
+        gait.armForward +
+        reachProgress * (gait.boardReach + target * gait.boardTargetPitch) +
+        arc * gait.boardStrike;
+      localZ -= gait.boardLunge * reachProgress;
       joints.rightArm = joints.leftArm;
       joints.leftElbow = gait.elbowBend + reachProgress * gait.elbowSwing;
       joints.rightElbow = joints.leftElbow;
-      y = reachProgress * gait.boardRise;
+      y = reachProgress * (gait.boardRise + target * gait.halfCycleScale);
       break;
     }
     case 'climbing': {
@@ -140,18 +148,18 @@ export function zombiePose(enemy: Enemy, laneIndex: number, tick: number): Zombi
             ? 1
             : 1 - (progress - gait.climbFallStart) / (1 - gait.climbFallStart);
       localZ = WORLD.waitZ + (WORLD.landZ - WORLD.waitZ) * progress;
-      y = (WORLD.opening.sill - ACTORS.zombie.rig.chestY) * climbPose;
+      y = (WORLD.opening.sill - ACTORS.zombie.rig.chestY + gait.climbClearance) * climbPose;
       joints.pelvis = gait.climbHipTuck * climbPose;
       joints.torso = -gait.climbChestFold * climbPose;
-      joints.head = gait.climbHeadTilt * climbPose;
+      joints.head = gait.climbHeadCounter * climbPose;
       joints.leftArm = gait.climbArmReach * climbPose;
-      joints.rightArm = gait.climbArmReach * climbPose;
+      joints.rightArm = (gait.climbArmReach - gait.climbTrailingArm) * climbPose;
       joints.leftArmSpread = -gait.climbArmSpread * climbPose;
       joints.rightArmSpread = gait.climbArmSpread * climbPose;
       joints.leftElbow = gait.climbElbowFold * climbPose;
       joints.rightElbow = gait.climbElbowFold * climbPose;
-      joints.leftLeg = climbPose * gait.halfCycleScale;
-      joints.rightLeg = -climbPose * gait.halfCycleScale;
+      joints.leftLeg = -climbPose * gait.halfCycleScale;
+      joints.rightLeg = climbPose * gait.halfCycleScale;
       joints.leftKnee = gait.climbKneeBend * climbPose;
       joints.rightKnee = gait.climbKneeBend * climbPose;
       break;

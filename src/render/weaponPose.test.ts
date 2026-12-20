@@ -45,7 +45,7 @@ describe('weaponPose', () => {
 
   it('lowers the weapon during reload and repair', () => {
     const normal = weaponPose(player(), 10, null);
-    const reloading = weaponPose(player({ reload: 30 }), 10, null);
+    const reloading = weaponPose(player({ reload: 36 }), 10, null);
     const repairing = weaponPose(player({ repair: { window: 0, progress: 10 } }), 10, null);
 
     expect(reloading.offset.y).toBeLessThan(normal.offset.y);
@@ -55,6 +55,12 @@ describe('weaponPose', () => {
     expect(reloading.roll).toBeCloseTo(-0.5);
   });
 
+  it('eases in and out of a single reload dip', () => {
+    const height = (reload: number) => weaponPose(player({ reload }), 0, null).offset.y;
+    expect(height(71)).toBeGreaterThan(height(54));
+    expect(height(54)).toBeGreaterThan(height(36));
+    expect(height(1)).toBeCloseTo(height(71));
+  });
   it('keeps the muzzle flash inside its configured tick window', () => {
     expect(weaponPose(player(), 10, 10).flash).toBe(true);
     expect(weaponPose(player(), 13, 10).flash).toBe(true);

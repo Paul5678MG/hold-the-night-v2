@@ -1,7 +1,6 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -20,7 +19,7 @@ type WeaponMaterialName =
   | 'gold'
   | 'cyan'
   | 'glove'
-  | 'cuff'
+  | 'orange'
   | 'knuckle'
   | 'strap'
   | 'arcFront'
@@ -38,10 +37,12 @@ export interface WeaponView {
 
 function weaponMaterial(scene: Scene, name: string, color: string): StandardMaterial {
   const material = new StandardMaterial(name, scene);
-  material.diffuseColor = Color3.Black();
-  material.emissiveColor = Color3.FromHexString(color);
+  const tint = Color3.FromHexString(color);
+  const luminous = color === ACTORS.weapon.cyan || color === ACTORS.weapon.orange;
+  material.diffuseColor = luminous ? Color3.Black() : tint;
+  material.emissiveColor = luminous ? tint : tint.scale(ACTORS.weapon.ambient);
   material.specularColor = Color3.Black();
-  material.disableLighting = true;
+  material.disableLighting = luminous;
   material.maxSimultaneousLights = 6;
   return material;
 }
@@ -56,14 +57,13 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     gold: weaponMaterial(scene, 'weapon-gold-material', config.gold),
     cyan: weaponMaterial(scene, 'weapon-cyan-material', config.cyan),
     glove: weaponMaterial(scene, 'weapon-glove-material', config.glove),
-    cuff: weaponMaterial(scene, 'weapon-cuff-material', config.cuff),
+    orange: weaponMaterial(scene, 'weapon-orange-material', config.orange),
     knuckle: weaponMaterial(scene, 'weapon-knuckle-material', config.knuckle),
     strap: weaponMaterial(scene, 'weapon-hand-strap-material', config.strap),
     arcFront: weaponMaterial(scene, 'weapon-arc-front-material', config.arcFront),
     breakerFront: weaponMaterial(scene, 'weapon-breaker-front-material', config.breakerFront),
   };
   const roots = new Map<WeaponId, TransformNode>();
-  const modelRoots = new Map<WeaponId, TransformNode>();
   const flashRoots = new Map<WeaponId, TransformNode>();
   const flashMaterials = new Map<WeaponId, StandardMaterial>();
 
@@ -72,42 +72,27 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     root.parent = camera;
     root.position.set(config.position.x, config.position.y, config.position.z);
     root.rotation.set(config.pitch, config.yaw, config.roll);
-    const weaponScale = config.scale[weaponId];
-    root.scaling.set(weaponScale.x, weaponScale.y, weaponScale.z);
     root.setEnabled(weaponId === 'sentinel');
     roots.set(weaponId, root);
-
-    const modelRoot = new TransformNode(`weapon-${weaponId}-model-root`, scene);
-    modelRoot.parent = root;
-    const modelOffset = config.modelOffset[weaponId];
-    modelRoot.position.set(modelOffset.x, modelOffset.y, modelOffset.z);
-    modelRoots.set(weaponId, modelRoot);
 
     for (const part of config.models[weaponId]) {
       const [width = 1, height = 1, depth = 1] = part.size;
       const [x = 0, y = 0, z = 0] = part.position;
-      const mesh =
-        'shape' in part && part.shape === 'cylinder'
-          ? CreateCylinder(
-              `weapon-${weaponId}-${part.name}`,
-              { height: depth, diameterTop: width, diameterBottom: width, tessellation: 12 },
-              scene,
-            )
-          : CreateBox(`weapon-${weaponId}-${part.name}`, { width, height, depth }, scene);
-      mesh.parent = modelRoot;
+      const mesh = CreateBox(
+        'weapon-' + weaponId + '-' + part.name,
+        { width, height, depth },
+        scene,
+      );
+      mesh.parent = root;
       mesh.position.set(x, y, z);
-      if ('shape' in part && part.shape === 'cylinder') mesh.rotation.x = Math.PI / 2;
-      if ('rotation' in part) {
-        const [rotateX = 0, rotateY = 0, rotateZ = 0] = part.rotation;
-        mesh.rotation.set(rotateX, rotateY, rotateZ);
-      }
+      mesh.rotation.set(...part.rotation);
       mesh.material = materials[part.material];
       mesh.renderingGroupId = 1;
       mesh.isPickable = false;
     }
 
     const flashRoot = new TransformNode(`weapon-${weaponId}-flash-root`, scene);
-    flashRoot.parent = modelRoot;
+    flashRoot.parent = root;
     const muzzle = config.muzzles[weaponId];
     flashRoot.position.set(muzzle.x, muzzle.y, muzzle.z);
     flashRoot.setEnabled(false);
@@ -170,6 +155,8 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
           weaponId === state.player.weapon &&
           weaponId === lastShotWeapon,
       );
+      if (flashRoot && pose.flash)
+        flashRoot.scaling.setAll(1 + config.flashExpansion * (1 - pose.flashStrength));
       if (flashMaterial) flashMaterial.alpha = config.flash.alpha * pose.flashStrength;
       if (weaponId === state.player.weapon) {
         root.position.set(pose.offset.x, pose.offset.y, pose.offset.z);

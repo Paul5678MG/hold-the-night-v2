@@ -55,7 +55,14 @@ describe('config tables', () => {
   it('uses the measured weapon camera, silhouette, recoil, and flash values', () => {
     expect(ACTORS.weapon.position).toEqual({ x: 0.153, y: -0.128, z: 0.367 });
     expect(ACTORS.weapon.yaw).toBe(-0.19);
-    expect(ACTORS.weapon.scale.sentinel).toEqual({ x: 0.31, y: 0.33, z: 0.31 });
+    for (const parts of Object.values(ACTORS.weapon.models)) {
+      expect(parts.find((p) => String(p.name) === 'screen')).toMatchObject({
+        position: [0, 0.009, -0.054],
+        size: [0.047, 0.019, 0.005],
+        material: 'cyan',
+      });
+      expect(parts.filter((p) => p.name.includes('vent-'))).toHaveLength(8);
+    }
     expect(ACTORS.weapon.recoil).toEqual({
       durationTicks: 10,
       lift: 0.013,

@@ -156,3 +156,9 @@ Codex operated WebStorm Air with Claude Sonnet 5.5 Medium, observed failing test
 - Fixed black unlit surfaces with emissive colours and vertex modulation, adjusted grain and knots, softened moonlight and shaped fir branches. No changes to simulation, weapons or zombies.
 - Typecheck, lint, production build and 356 unit tests passed. Chromium full run once, 28/29 passed including staged comparison, offline and 30 consecutive runs. The Free Move ammo test sampled reload at 90.30% against a strict <90% bound. Three isolated repetitions passed unchanged. Review timing in request 5.
 - Chrome at 1280 × 720 reached all four corners at x/z ±5.04 m with 87, 90, 92 and 92 draw calls. The staged eight-enemy scene measured 78. Local captures show warm walls, closed crates, blue stripes and visible sky. Door framing, trees and shadow placement still differ from the reference. Booth hardware remains untested.
+
+## Caleb request 4 · Weapons and zombie poses · 2026-12-20
+
+- Rebuilt the three camera-space models from LOOK.md, with a rear screen, sights, hand, stripes, vents, upgrade fins, expanding flashes and a smooth reload dip. Made eyes visible, directed strikes toward the remaining boards and articulated boots below the knees during the vault. Simulation unchanged.
+- Vitest reproduced three regressions before the fixes. Typecheck, ESLint, 359 unit tests, production build and 29 Chromium tests passed. Three comparison rounds including the full run. The final targeted run after boot and reach adjustments passed the eight-enemy draw budget (<120).
+- Reviewed idle, firing, reload, board and climb captures at 1280 × 720. Lighting, exact hand positions and the proportions of the flash still vary from the images. Local browser captures only. No new JetBrains agent session or human corrections reported.

@@ -79,11 +79,11 @@ export const SCENE = {
     bruteTick: 309,
     boardDistance: 7.0,
     boardSecondaryDistance: 7.8,
-    boardOffsetY: 0.8,
+    boardOffsetY: 0,
     boardDepthOffset: 0.48,
     boardTimer: 84,
     climbTimer: 25,
-    climbOffsetY: 0.3,
+    climbOffsetY: 0,
     climbOffsetZ: 0.5,
   },
   rain: {
