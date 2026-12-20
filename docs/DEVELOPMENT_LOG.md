@@ -92,3 +92,35 @@ One entry per task, newest at the bottom. Template:
 ### Codex verification of request 1
 
 Junie wrote the feature in WebStorm Air using Claude Sonnet 5.5 Medium. During implementation 21 of 28 new simulation tests failed before the rules landed. All 330 unit tests passed after integration. Type checking, lint, Prettier, build and the 23-test Chromium suite passed. In Chrome, W moved 3.55 m, E raised A from two boards to three, and R restored 7/8 to 8/8. After the browser suite started, Codex added a failing reduced-motion test and suppressed footsteps alongside head bob. The 330 tests, type checking and lint passed again. A focused Chrome run recorded zero step cues with reduced motion and two otherwise. The local evidence folder contains the Junie session and gameplay captures.
+
+
+## Caleb request 2 · Finish the screens · 2026-12-20
+- Tool and model: Junie, claude-sonnet-5-5 (the model this session reports it is running on).
+- Request: finish the screens of spec sections 4 and 5, tests first, no plan approval needed: (1) ammo counter in both modes, (2) lobby with a large START for Free Move, its controls and MOUSE ONLY · 135 S as a smaller second button, (3) nickname instead of initials on results, local top 10 and live board, older initials records must still load, (4) separate records and live board per mode, (5) after 25 s idle the lobby returns to Free Move and nothing reaches the next visitor. Browser tests for the low ammo warning, for saving a nickname and for seeing it on the live board. Do not change models, lights or materials. Do not commit.
+- Operator coordination: the task text said to use only file search, read and edit tools (no shell, terminal or external tools), that Codex runs all checks including the single browser suite and records the results, and that no git actions are allowed. This session followed that, so it ran nothing.
+- What changed:
+  - Config: `boardKey(mode)` and `STORAGE_KEYS.boardSprint` / `boardFreeMove` in `src/config/booth.ts` (Sprint keeps `htn.board.v1`, so its old records stay; Free Move uses `htn.board.freeMove.v1`). `UI.nickname` (2 to 12 characters, placeholder, `GUEST-` prefix, short blocked word list) replaces `UI.initials`. `UI.hud.lowAmmoFraction` is 0.25.
+  - Persistence: new `src/persistence/nickname.ts` (`validateNickname`, `sanitizeName`, `suggestNickname`). `RunRecord.initials` became `name`. Older records with `initials` load into `name`, and written records only have `name`. `createBoardStore(storage, mode, now)` has one store per mode and `setName` replaces `setInitials`. `watchBoard(storage, mode, listener)` follows the board of one mode.
+  - HUD: `ammoView` in `hudModel.ts` (`6 / 8`, low at 25 % or less when not reloading, reloading with progress). `hud.ts` has `#hud-ammo`, `#hud-ammo-count`, `#hud-ammo-warning` and a reload bar `#hud-ammo-bar`, bottom right above the weapon label, `#ff6540` when low. The weapon label now only shows the weapon name.
+  - Lobby: large `START ▶` (`#start-free`), smaller `MOUSE ONLY · 135 S` (`#start-sprint`), controls list (WASD, mouse, left click, E, R), tagline `170 seconds. Four windows. One record.`, tabs `#board-tab-freeMove` / `#board-tab-sprint` for the local top 10 of the selected mode, and a live board link that follows the mode (`/leaderboard/` or `/leaderboard/?sprint`).
+  - Results: the letter picker is gone. A nickname field is pre-filled with `GUEST-NNN`, with SAVE (`#save-nickname`) and SKIP (`#skip-nickname`), Enter saves, a message shows for an invalid name, and key events inside the field do not travel on. The field is cleared whenever the results screen hides.
+  - Booth: one board store per mode, a selected lobby mode, and the idle reset sets the mode back to Free Move on top of the existing volume and sensitivity reset. The debug snapshot has `selectedMode`.
+  - Live board: `/leaderboard/` is Free Move and `/leaderboard/?sprint` is Sprint, with a mode label `#lb-mode` and a name column.
+- Tests written first: `ammoView` cases in `src/ui/hudModel.test.ts`, `src/persistence/nickname.test.ts`, per-mode, `setName` and legacy-initials cases in `src/persistence/persistence.test.ts`, and the browser specs `e2e/ammo.spec.ts` (low ammo and reload bar, both modes) and `e2e/nickname.spec.ts` (saving a nickname and seeing it on the live board, separate boards, legacy initials, idle reset). `e2e/screens.spec.ts`, `booth.spec.ts`, `leaderboard.spec.ts` and `repeat.spec.ts` were changed to the nickname flow and the new lobby. `loseRun` now waits up to 20 steps so that a 170 s Free Move run can end.
+- Problems found and how they were fixed: a plain word-list check would also refuse names like "Scunthorpe", a known limit of a short list, so my test uses another name. The edit tool needs whole-line matches, which cost several failed attempts, and nothing was left half applied.
+- Checks run and results: none by me. This session had no shell, so typecheck, lint, Prettier, unit tests, build and the browser suite were not run. The new tests were never seen to fail first, and none have been seen to pass. Codex is to run all of them and record the results here.
+- What is missing or unverified:
+  - Nothing has been compiled. Expect small type or lint errors, for example in `src/ui/results.ts`, `src/ui/lobby.ts`, `src/persistence/records.ts` and the new tests.
+  - The new CSS (ammo counter, lobby tabs, large START, nickname field) was never looked at in a browser. Positions, sizes and overlaps with the board panel and the controls list are untested, and no screenshots exist.
+  - `e2e/ammo.spec.ts` assumes about 21 ticks per shot and that the reload bar is between 20 % and 90 % full after 30 more ticks. Timing could need adjusting.
+  - The Free Move `loseRun` was assumed to end as overrun within 20 steps of 600 ticks, which was not checked.
+  - The blocked word list is short and does not catch everything. The suggested name uses the save time, so two runs can get the same suggestion.
+  - `docs/PROVENANCE.md` and the spec were not changed. `e2e/smoke.spec.ts`, `e2e/offline.spec.ts` and `e2e/compare.spec.ts` were not reread for the new lobby, though they use the Sprint button, which still exists.
+  - Free Move runs saved before this task sit in the Sprint board (`htn.board.v1`), because the boards were shared before.
+- Credits used: not available to the agent.
+- Junie feedback (good and bad): not filled in by the agent, to be added by a human.
+- Commit: none. Not committed, as requested.
+
+### Codex verification of request 2
+
+Codex operated WebStorm Air with Claude Sonnet 5.5 Medium, observed failing tests during integration and fixed negative nickname seeds, two test type errors and the offline test's Sprint URL. All 1,000 suggested guest names passed validation. Type checking, lint, Prettier, 344 unit tests, production build and 29 Chromium tests passed. A separate two-tab Chrome check verified low ammo, manual reload, nickname entry, live updates, isolated scores and idle defaults. Captures saved locally. Earlier untagged scores remain with Sprint. No human usability assessment was performed.

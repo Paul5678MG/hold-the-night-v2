@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD, BOOTH, STORAGE_KEYS } from '../config';
+import { BOARD, BOOTH, boardKey } from '../config';
 import {
   compareRecords,
   createBoardStore,
   parseBoard,
-  sanitizeInitials,
   serializeBoard,
   topEntries,
 } from './records';
@@ -57,7 +56,7 @@ function run(overrides: Partial<RunInput> = {}): RunInput {
 function record(overrides: Partial<RunRecord> = {}): RunRecord {
   return {
     id: 'a',
-    initials: 'ABC',
+    name: 'ABC',
     score: 1000,
     cleared: 2,
     damage: 30,
@@ -157,7 +156,7 @@ describe('ranking', () => {
   });
 
   it('keeps tied runs saved in the same millisecond in the order they were saved', () => {
-    const store = createBoardStore(memoryStorage(), () => 1000);
+    const store = createBoardStore(memoryStorage(), 'freeMove', () => 1000);
     const places = Array.from({ length: 12 }, () => store.saveRun(run({ score: 50 })).place);
     expect(places).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     const ids = store.load().entries.map((entry) => entry.id);
@@ -173,12 +172,12 @@ describe('ranking', () => {
 });
 
 describe('board store', () => {
-  it('saves each run once with placeholder initials and reports its place', () => {
+  it('saves each run once with the placeholder name and reports its place', () => {
     const store = createBoardStore(memoryStorage());
     const first = store.saveRun(run({ score: 500 }));
     expect(first.place).toBe(1);
     expect(first.previousBest).toBeNull();
-    expect(first.record.initials).toBe('---');
+    expect(first.record.name).toBe('---');
     const second = store.saveRun(run({ score: 900 }));
     expect(second.place).toBe(1);
     expect(second.previousBest).toBe(500);
@@ -188,17 +187,28 @@ describe('board store', () => {
     expect(store.load().last?.id).toBe(third.record.id);
   });
 
-  it('sets initials on the saved run only, and rejects anything but three letters', () => {
+  it('sets the nickname on the saved run only, and rejects an invalid one', () => {
     const store = createBoardStore(memoryStorage());
     const saved = store.saveRun(run());
     store.saveRun(run({ score: 5 }));
-    expect(store.setInitials(saved.record.id, 'zed').entries[0]?.initials).toBe('ZED');
-    expect(store.load().entries.filter((entry) => entry.initials === 'ZED')).toHaveLength(1);
-    expect(sanitizeInitials('<b>')).toBe('---');
-    expect(sanitizeInitials('AB')).toBe('---');
-    expect(sanitizeInitials(7)).toBe('---');
-    store.setInitials(saved.record.id, 'x1z');
-    expect(store.load().entries[0]?.initials).toBe('---');
+    expect(store.setName(saved.record.id, '  Zed 9 ').entries[0]?.name).toBe('Zed 9');
+    expect(store.load().entries.filter((entry) => entry.name === 'Zed 9')).toHaveLength(1);
+    expect(store.load().last?.name).toBe('---');
+    store.setName(saved.record.id, '<b>');
+    expect(store.load().entries[0]?.name).toBe('---');
+  });
+
+  it('keeps a separate board for each mode', () => {
+    const storage = memoryStorage();
+    const free = createBoardStore(storage, 'freeMove');
+    const sprint = createBoardStore(storage, 'sprint');
+    free.saveRun(run({ score: 900 }));
+    expect(sprint.load().entries).toEqual([]);
+    sprint.saveRun(run({ score: 100 }));
+    sprint.saveRun(run({ score: 50 }));
+    expect(free.load().entries.map((entry) => entry.score)).toEqual([900]);
+    expect(sprint.load().entries.map((entry) => entry.score)).toEqual([100, 50]);
+    expect(boardKey('freeMove')).not.toBe(boardKey('sprint'));
   });
 
   it('keeps only the stored count and shows the top ten', () => {
@@ -241,7 +251,7 @@ describe('stored data validation', () => {
         record({ id: 'low', score: 10 }),
         { ...record({ id: 'neg' }), score: -5 },
         { ...record({ id: 'nan' }), accuracy: 'high' },
-        { ...record({ id: 'letters' }), initials: '<i>' },
+        { ...record({ id: 'letters' }), name: '<i>' },
         { ...record({ id: 'blocks' }), cleared: 9 },
         { ...record({ id: 'status' }), status: 'won' },
         record({ id: 'high', score: 90 }),
@@ -266,8 +276,43 @@ describe('stored data validation', () => {
 
   it('is read from the board storage key', () => {
     const real = new MemoryStorage();
-    real.setItem(STORAGE_KEYS.board, serializeBoard({ entries: [record()], last: null }));
-    const store = createBoardStore(createSafeStorage(() => real));
-    expect(store.load().entries).toHaveLength(1);
+    real.setItem(boardKey('sprint'), serializeBoard({ entries: [record()], last: null }));
+    const sprint = createBoardStore(
+      createSafeStorage(() => real),
+      'sprint',
+    );
+    expect(sprint.load().entries).toHaveLength(1);
+    const free = createBoardStore(
+      createSafeStorage(() => real),
+      'freeMove',
+    );
+    expect(free.load().entries).toHaveLength(0);
+  });
+
+  it('still loads older records that only have initials', () => {
+    const rest = {
+      id: 'old',
+      score: 1000,
+      cleared: 2,
+      damage: 30,
+      accuracy: 0.5,
+      status: 'overrun',
+      wave: 3,
+      kills: 10,
+      savedAt: 1,
+    };
+    const legacy = { ...rest, initials: 'XYZ' };
+    const skipped = { ...rest, id: 'skipped', score: 5, initials: '---' };
+    const broken = { ...rest, id: 'broken', initials: '<b>' };
+    const raw = JSON.stringify({
+      version: BOARD.version,
+      entries: [legacy, skipped, broken],
+      last: legacy,
+    });
+    const board = parseBoard(raw);
+    expect(board.entries.map((entry) => entry.name)).toEqual(['XYZ', '---']);
+    expect(board.last?.name).toBe('XYZ');
+    expect(board.entries[0]).not.toHaveProperty('initials');
+    expect(parseBoard(serializeBoard(board))).toEqual(board);
   });
 });

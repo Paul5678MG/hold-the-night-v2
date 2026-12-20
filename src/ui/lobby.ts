@@ -1,4 +1,4 @@
-import { BOARD, MODE_TIMING, UI } from '../config';
+import { BOARD, MODE_TIMING } from '../config';
 import type { GameMode } from '../config';
 import { topEntries } from '../persistence/records';
 import type { BoardData } from '../persistence/types';
@@ -8,6 +8,8 @@ import { formatScore } from './format';
 export interface LobbyHandlers {
   onStart(mode: GameMode): void;
   onSettings(): void;
+  /** The visitor picked which mode's local top 10 to look at. */
+  onSelectMode(mode: GameMode): void;
 }
 
 export interface LobbyScreen {
@@ -15,21 +17,30 @@ export interface LobbyScreen {
   show(): void;
   hide(): void;
   setBoard(board: BoardData): void;
+  /** Marks the selected mode: its tab, board title and live board link. */
+  setMode(mode: GameMode): void;
   setStorageWarning(warning: boolean): void;
 }
 
 interface BoardRow {
   readonly item: HTMLLIElement;
   readonly rank: HTMLElement;
-  readonly initials: HTMLElement;
+  readonly name: HTMLElement;
   readonly score: HTMLElement;
 }
 
-function mouseHint(side: 'left' | 'right', text: string): HTMLElement {
-  const item = el('li', 'control');
-  item.append(el('i', `mouse ${side}`), el('span', '', text));
-  return item;
-}
+const MODE_LABELS: Readonly<Record<GameMode, string>> = {
+  freeMove: 'FREE MOVE',
+  sprint: 'SPRINT',
+};
+
+const CONTROLS: readonly (readonly [string, string])[] = [
+  ['WASD', 'Move'],
+  ['MOUSE', 'Aim'],
+  ['LEFT CLICK', 'Fire'],
+  ['E', 'Place board'],
+  ['R', 'Reload'],
+];
 
 export function createLobby(handlers: LobbyHandlers): LobbyScreen {
   const root = el('section', 'screen lobby');
@@ -39,57 +50,63 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
   brand.append(el('span', 'diamond', '◆'), el('span', '', 'HTN'), el('span', 'slash', '/'));
   brand.append(el('span', '', 'ARCADE'));
 
-  const eyebrow = el('p', 'eyebrow label', '◆ NIGHT WATCH  /  EVENT SPRINT');
+  const eyebrow = el('p', 'eyebrow label', '◆ NIGHT WATCH  /  EVENT BOOTH');
   const title = el('h1', 'title');
   title.append(el('span', 'title-top', 'HOLD THE'), el('span', 'title-bottom', 'NIGHT'));
   const tagline = el(
     'p',
     'tagline',
-    `${UI.lobby.sprintSeconds} seconds. Four windows. One record.`,
+    `${MODE_TIMING.freeMove.runSeconds} seconds. Four windows. One record.`,
   );
 
-  const start = button('START SPRINT  ▶', 'primary large', 'start-sprint');
-  start.addEventListener('click', () => handlers.onStart('sprint'));
-  const startFree = button('START FREE MOVE  ▶', 'primary large', 'start-free');
+  const startFree = button('START  ▶', 'primary large start-main', 'start-free');
   startFree.addEventListener('click', () => handlers.onStart('freeMove'));
-  const freeHint = el(
-    'p',
-    'label',
-    `FREE MOVE · ${MODE_TIMING.freeMove.runSeconds} S · WASD MOVE · HOLD E PLACE BOARD · R RELOAD`,
+  const start = button(
+    `MOUSE ONLY · ${MODE_TIMING.sprint.runSeconds} S`,
+    'ghost small',
+    'start-sprint',
   );
+  start.addEventListener('click', () => handlers.onStart('sprint'));
 
   const controls = el('ul', 'controls');
-  controls.append(
-    mouseHint('left', 'Left click · Fire'),
-    mouseHint('right', 'Hold right · Place wood'),
-  );
+  controls.id = 'lobby-controls';
+  for (const [key, action] of CONTROLS) {
+    const item = el('li', 'control');
+    item.append(el('b', 'key', key), el('span', '', action));
+    controls.append(item);
+  }
 
+  const actions = el('div', 'actions');
+  actions.append(startFree, start);
   const main = el('div', 'lobby-main');
-  main.append(eyebrow, title, tagline, el('div', 'actions'), controls);
-  main.querySelector('.actions')?.append(startFree, start, freeHint);
+  main.append(eyebrow, title, tagline, actions, controls);
 
   const board = el('aside', 'panel board');
   board.id = 'lobby-board';
-  const boardTitle = el(
-    'h2',
-    'label',
-    `LOCAL TOP ${BOARD.topCount} · SPRINT ${UI.lobby.sprintSeconds}S`,
-  );
+  const tabs = el('div', 'board-tabs');
+  const tabButtons = new Map<GameMode, HTMLButtonElement>();
+  for (const mode of ['freeMove', 'sprint'] as const) {
+    const tab = button(MODE_LABELS[mode], 'ghost small tab', `board-tab-${mode}`);
+    tab.addEventListener('click', () => handlers.onSelectMode(mode));
+    tabButtons.set(mode, tab);
+    tabs.append(tab);
+  }
+  const boardTitle = el('h2', 'label');
+  boardTitle.id = 'lobby-board-title';
   const empty = el('p', 'board-empty', 'Set the first record');
   const list = el('ol', 'board-list');
-  const rows: BoardRow[] = Array.from({ length: UI.lobby.topCount }, (_, index) => {
+  const rows: BoardRow[] = Array.from({ length: BOARD.topCount }, (_, index) => {
     const item = el('li', 'board-row');
     const rank = el('span', 'rank', String(index + 1));
-    const initials = el('span', 'initials');
+    const name = el('span', 'name');
     const score = el('span', 'score');
-    item.append(rank, initials, score);
+    item.append(rank, name, score);
     list.append(item);
-    return { item, rank, initials, score };
+    return { item, rank, name, score };
   });
-  board.append(boardTitle, empty, list);
+  board.append(tabs, boardTitle, empty, list);
 
   const live = el('a', 'btn ghost live-link', '↗ LIVE BOARD');
-  live.href = `${import.meta.env.BASE_URL}leaderboard/`;
   live.target = '_blank';
   live.rel = 'noopener';
   live.id = 'live-board-link';
@@ -103,10 +120,26 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
 
   root.append(brand, main, board, live, settings, notice);
 
+  const setMode = (mode: GameMode): void => {
+    root.dataset['mode'] = mode;
+    tabButtons.forEach((tab, tabMode) => {
+      tab.setAttribute('aria-pressed', String(tabMode === mode));
+      tab.classList.toggle('selected', tabMode === mode);
+    });
+    setText(
+      boardTitle,
+      `LOCAL TOP ${BOARD.topCount} · ${MODE_LABELS[mode]} ${MODE_TIMING[mode].runSeconds}S`,
+    );
+    const base = `${import.meta.env.BASE_URL}leaderboard/`;
+    live.href = mode === 'sprint' ? `${base}?sprint` : base;
+  };
+  setMode('freeMove');
+
   return {
     root,
     show: () => setHidden(root, false),
     hide: () => setHidden(root, true),
+    setMode,
     setBoard: (data) => {
       const top = topEntries(data);
       setHidden(empty, top.length > 0);
@@ -116,7 +149,7 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
         setHidden(row.item, entry === undefined);
         if (!entry) return;
         setText(row.rank, String(index + 1));
-        setText(row.initials, entry.initials);
+        setText(row.name, entry.name);
         setText(row.score, formatScore(entry.score));
       });
     },

@@ -5,6 +5,7 @@ import {
   TICK_RATE,
   UI,
   WAVE_COUNT,
+  WEAPONS,
   WINDOW_LABELS,
 } from '../config';
 import type { FloorPoint } from '../simulation/geometry';
@@ -55,12 +56,23 @@ export interface WindowCard {
   readonly selected: boolean;
 }
 
+export interface AmmoView {
+  /** Bullets left over the magazine size, for example `6 / 8`. */
+  readonly text: string;
+  /** 25 % of the magazine or less, and not reloading. */
+  readonly low: boolean;
+  readonly reloading: boolean;
+  /** 0 to 1 while reloading, else 1. */
+  readonly progress: number;
+}
+
 export interface HudView {
   readonly wave: string;
   readonly clock: string;
   readonly score: string;
   readonly hp: number;
   readonly weapon: string;
+  readonly ammo: AmmoView;
   readonly cards: readonly WindowCard[];
   readonly warnings: readonly HudWarning[];
   readonly arrow: DangerArrow | null;
@@ -207,10 +219,22 @@ export function flashesForTick(events: readonly GameEvent[], hitsGained: number)
 }
 
 export function weaponText(state: GameState): string {
+  return UI.weaponLabels[state.player.weapon];
+}
+
+/** The ammo counter, the same in both modes. */
+export function ammoView(state: GameState): AmmoView {
   const { player } = state;
-  const name = UI.weaponLabels[player.weapon];
-  const ammo = player.reload !== null ? 'RELOADING' : String(player.ammo);
-  return `${name} · ${ammo}`;
+  const { magazine, reloadTicks } = WEAPONS[player.weapon];
+  const reloading = player.reload !== null;
+  const progress =
+    player.reload === null ? 1 : Math.min(1, Math.max(0, 1 - player.reload / reloadTicks));
+  return {
+    text: `${player.ammo} / ${magazine}`,
+    low: !reloading && player.ammo <= magazine * UI.hud.lowAmmoFraction,
+    reloading,
+    progress,
+  };
 }
 
 export function buildHudView(
@@ -224,6 +248,7 @@ export function buildHudView(
     score: `${Math.round(state.score)} PTS`,
     hp: Math.max(0, Math.round(state.player.hp)),
     weapon: weaponText(state),
+    ammo: ammoView(state),
     cards: windowCards(state, looked),
     warnings: hudWarnings(state),
     arrow: dangerArrow(state, look.yaw),

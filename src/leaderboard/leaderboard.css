@@ -137,9 +137,12 @@ body {
   font-size: 4.4vh;
 }
 
-.lb-initials {
+.lb-name {
+  overflow: hidden;
   font-family: var(--font-label);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lb-score,

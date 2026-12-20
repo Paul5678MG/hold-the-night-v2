@@ -34,6 +34,27 @@ export async function startRun(page: Page): Promise<DebugSnapshot> {
   return result;
 }
 
+export async function startFreeMove(page: Page): Promise<DebugSnapshot> {
+  const result = await clickAndSnapshot(page, '#start-free');
+  expect(result.status).toBe('running');
+  return result;
+}
+
+/** Fires single shots with a left click on the canvas, waiting out the shot interval. */
+export async function fireShots(page: Page, count: number): Promise<void> {
+  await page.evaluate((shots) => {
+    const hook = window.__htn;
+    const canvas = document.getElementById('game-canvas');
+    if (!hook || !canvas) throw new Error('Debug hook is not available');
+    for (let shot = 0; shot < shots; shot += 1) {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+      hook.advance(1);
+      canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+      hook.advance(20);
+    }
+  }, count);
+}
+
 export async function snapshot(page: Page): Promise<DebugSnapshot> {
   const result = await page.evaluate(() => window.__htn?.snapshot() ?? null);
   if (!result) throw new Error('Debug snapshot is not available');
@@ -62,7 +83,7 @@ export async function skipTime(page: Page, ms: number): Promise<void> {
 
 /** Lets the idle player lose: nothing is fired, so the run ends as overrun. */
 export async function loseRun(page: Page): Promise<void> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     const state = await snapshot(page);
     if (state.status !== 'running') return;
     await advance(page, 600);

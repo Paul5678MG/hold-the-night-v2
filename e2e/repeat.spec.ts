@@ -33,7 +33,7 @@ test('30 consecutive runs from lobby to results and back stay clean', async ({ p
     await expect(page.locator('#results')).toBeVisible();
     await expect(page.locator('#hud')).toBeHidden();
     await expect(page.locator('#results-record')).toContainText(`Place #${finished}`);
-    await page.locator('#skip-initials').click();
+    await page.locator('#skip-nickname').click();
     await expect(page.locator('#results')).toHaveAttribute('data-stage', 'done');
   };
 

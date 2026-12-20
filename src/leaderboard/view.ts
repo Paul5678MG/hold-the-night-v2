@@ -1,4 +1,5 @@
-import { BOARD, WAVE_COUNT } from '../config';
+import { BOARD, MODE_TIMING, WAVE_COUNT } from '../config';
+import type { GameMode } from '../config';
 import type { BoardData, RunRecord } from '../persistence/types';
 import { el, setClass, setHidden, setText } from '../ui/dom';
 import { formatScore } from '../ui/format';
@@ -10,7 +11,7 @@ export interface BoardView {
 interface Row {
   readonly item: HTMLLIElement;
   readonly rank: HTMLElement;
-  readonly initials: HTMLElement;
+  readonly name: HTMLElement;
   readonly score: HTMLElement;
   readonly blocks: HTMLElement;
 }
@@ -35,12 +36,16 @@ function blocksText(record: RunRecord): string {
 }
 
 /** Builds the page once. `render` only changes text and classes. */
-export function createBoardView(root: HTMLElement): BoardView {
+export function createBoardView(root: HTMLElement, mode: GameMode): BoardView {
   const header = el('header', 'lb-header');
   const title = el('h1', 'lb-title');
   title.append(el('span', '', 'HOLD THE '), el('span', 'lb-accent', 'NIGHT'));
   const side = el('div', 'lb-side');
-  const tag = el('p', 'lb-label lb-accent', 'LIVE BOARD · SPRINT 135S');
+  const modeName = mode === 'sprint' ? 'SPRINT' : 'FREE MOVE';
+  const tag = el('p', 'lb-label lb-accent', 'LIVE BOARD · ' + modeName);
+  tag.append(' ' + String(MODE_TIMING[mode].runSeconds) + 'S');
+  tag.id = 'lb-mode';
+  root.dataset['mode'] = mode;
   const notice = el('p', 'lb-label lb-notice', 'Storage is blocked: scores cannot be shown');
   notice.id = 'lb-notice';
   notice.hidden = true;
@@ -60,12 +65,12 @@ export function createBoardView(root: HTMLElement): BoardView {
   const rows: Row[] = Array.from({ length: BOARD.topCount }, (_, index) => {
     const item = el('li', 'lb-row');
     const rank = el('span', 'lb-rank', String(index + 1));
-    const initials = el('span', 'lb-initials');
+    const name = el('span', 'lb-name');
     const score = el('span', 'lb-score');
     const blocks = el('span', 'lb-blocks');
-    item.append(rank, initials, score, blocks);
+    item.append(rank, name, score, blocks);
     list.append(item);
-    return { item, rank, initials, score, blocks };
+    return { item, rank, name, score, blocks };
   });
   top.append(head, list);
 
@@ -93,20 +98,20 @@ export function createBoardView(root: HTMLElement): BoardView {
         setClass(row.item, 'empty', entry === undefined);
         setClass(row.item, 'first', index === 0 && entry !== undefined);
         setClass(row.item, 'fresh', entry !== undefined && entry.id === board.last?.id);
-        setText(row.initials, entry?.initials ?? '---');
+        setText(row.name, entry?.name ?? '---');
         setText(row.score, entry ? formatScore(entry.score) : '');
         setText(row.blocks, entry ? blocksText(entry) : '');
       });
 
       const best = board.entries[0] ?? null;
-      renderCard(record, best, best ? `${best.initials} · ${blocksText(best)} BLOCKS` : '');
+      renderCard(record, best, best ? `${best.name} · ${blocksText(best)} BLOCKS` : '');
 
       const latest = board.last;
       const place = latest ? board.entries.findIndex((entry) => entry.id === latest.id) + 1 : 0;
       renderCard(
         last,
         latest,
-        latest ? `${latest.initials} · ${place > 0 ? `PLACE #${place}` : 'NOT RANKED'}` : '',
+        latest ? `${latest.name} · ${place > 0 ? `PLACE #${place}` : 'NOT RANKED'}` : '',
       );
       const isNew = latest !== null && latest.id !== lastId;
       if (latest) lastId = latest.id;

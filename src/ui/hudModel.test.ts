@@ -3,6 +3,7 @@ import { BLOCK_TICKS, RUN_TICKS, UI } from '../config';
 import { windowYaw } from '../render/look';
 import { addEnemy, emptyState, setBoards } from '../simulation/testing';
 import {
+  ammoView,
   buildHudView,
   dangerArrow,
   flashesForTick,
@@ -139,10 +140,53 @@ describe('help and weapon text', () => {
     expect(helpText(state, null)).toBe('RELOADING · 1.2 S');
   });
 
-  it('names the weapon and its ammo', () => {
+  it('names the weapon', () => {
+    expect(weaponText(emptyState())).toBe('SENTINEL');
+  });
+});
+
+describe('ammo counter', () => {
+  it('shows bullets left over the magazine size', () => {
     const state = emptyState();
-    expect(weaponText(state)).toBe('SENTINEL · 8');
-    state.player.reload = 10;
-    expect(weaponText(state)).toBe('SENTINEL · RELOADING');
+    expect(ammoView(state)).toMatchObject({ text: '8 / 8', low: false, reloading: false });
+    state.player.ammo = 6;
+    expect(ammoView(state).text).toBe('6 / 8');
+    expect(buildHudView(state, { yaw: 0 }, null).ammo.text).toBe('6 / 8');
+  });
+
+  it('turns low at 25 % of the magazine or less', () => {
+    const state = emptyState();
+    state.player.ammo = 3;
+    expect(ammoView(state)).toMatchObject({ text: '3 / 8', low: false });
+    state.player.ammo = 2;
+    expect(ammoView(state)).toMatchObject({ text: '2 / 8', low: true });
+    state.player.ammo = 0;
+    expect(ammoView(state).low).toBe(true);
+  });
+
+  it('uses the magazine of the weapon in hand', () => {
+    const state = emptyState();
+    state.player.weapon = 'arc';
+    state.player.ammo = 6;
+    expect(ammoView(state)).toMatchObject({ text: '6 / 25', low: true });
+    state.player.ammo = 7;
+    expect(ammoView(state).low).toBe(false);
+  });
+
+  it('shows reloading with a bar that fills up, and is not low then', () => {
+    const state = emptyState();
+    state.player.ammo = 0;
+    state.player.reload = 72;
+    expect(ammoView(state)).toMatchObject({ reloading: true, low: false, progress: 0 });
+    state.player.reload = 36;
+    expect(ammoView(state).progress).toBeCloseTo(0.5);
+    state.player.reload = 0;
+    expect(ammoView(state).progress).toBe(1);
+  });
+
+  it('is the same in Free Move', () => {
+    const state = emptyState('freeMove');
+    state.player.ammo = 1;
+    expect(ammoView(state)).toMatchObject({ text: '1 / 8', low: true });
   });
 });
