@@ -1,3 +1,4 @@
+import type { GameMode } from '../simulation/types';
 import { sanitizeSettings } from '../persistence/settings';
 import type { SettingsStore } from '../persistence/settings';
 import type { Settings } from '../persistence/types';
@@ -7,8 +8,8 @@ export interface VisitorSession {
   settings(): Settings;
   update(change: Partial<Settings>): Settings;
   /** Best score since the last reset, for "Personal best (this visit)". */
-  personalBest(): number;
-  recordScore(score: number): void;
+  personalBest(mode: GameMode): number;
+  recordScore(score: number, mode: GameMode): void;
   /** Operator defaults, no personal best. */
   reset(): void;
 }
@@ -18,7 +19,7 @@ export function createVisitorSession(
   apply: (settings: Settings) => void,
 ): VisitorSession {
   let settings = store.load();
-  let best = 0;
+  const best = { freeMove: 0, sprint: 0 };
   apply(settings);
 
   return {
@@ -29,13 +30,14 @@ export function createVisitorSession(
       apply(settings);
       return settings;
     },
-    personalBest: () => best,
-    recordScore: (score) => {
-      best = Math.max(best, score);
+    personalBest: (mode) => best[mode],
+    recordScore: (score, mode) => {
+      best[mode] = Math.max(best[mode], score);
     },
     reset: () => {
       settings = store.reset();
-      best = 0;
+      best.freeMove = 0;
+      best.sprint = 0;
       apply(settings);
     },
   };

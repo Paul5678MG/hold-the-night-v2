@@ -55,5 +55,15 @@ test('Free Move: losing focus clears the keys', async ({ page }) => {
   await advance(page, 30);
   const after = await snapshot(page);
   expect(after.player.z).toBeCloseTo(before.player.z, 6);
+  await page.locator('#resume-run').click();
+  await page.waitForFunction(() => document.pointerLockElement !== null);
+  // The OS can keep sending repeats from the original key press after resume.
+  await page.evaluate(() =>
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyW', repeat: true, bubbles: true }),
+    ),
+  );
+  await advance(page, 10);
+  expect((await snapshot(page)).player.z).toBeCloseTo(before.player.z, 6);
   await page.keyboard.up('KeyW');
 });

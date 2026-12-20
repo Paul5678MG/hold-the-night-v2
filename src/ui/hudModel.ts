@@ -116,16 +116,22 @@ export function dangerArrow(state: GameState, yaw: number): DangerArrow | null {
   for (const enemy of state.enemies) {
     const level = severity(enemy.phase);
     if (!Number.isFinite(level)) continue;
+    const point = enemyPoint(enemy);
+    // Outside enemies have a lane depth, which ignores where the player is standing.
+    const distance =
+      state.mode === 'freeMove'
+        ? Math.hypot(point.x - state.player.x, point.z - state.player.z)
+        : enemy.distance;
     if (
       !worst ||
       level < severity(worst.phase) ||
-      (level === severity(worst.phase) && enemy.distance < worst.distance)
+      (level === severity(worst.phase) && distance < worst.distance)
     ) {
       worst = {
         window: enemy.window,
         phase: enemy.phase,
-        distance: enemy.distance,
-        point: enemyPoint(enemy),
+        distance,
+        point,
       };
     }
   }

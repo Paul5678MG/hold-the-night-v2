@@ -105,7 +105,8 @@ export function bindInput(
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!captured || isTyping(event.target) || !GAME_KEYS.includes(event.code)) return;
     event.preventDefault();
-    keyTracker.down(event.code);
+    // Repeats from a key held through blur must not restart movement after Resume.
+    if (!event.repeat) keyTracker.down(event.code);
   };
 
   const handleKeyUp = (event: KeyboardEvent): void => {

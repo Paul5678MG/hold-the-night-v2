@@ -212,12 +212,12 @@ export function startBooth(app: HTMLElement): void {
     const store = boards[currentMode];
     const saved = store.saveRun(summarizeRun(state));
     currentRunId = saved.record.id;
-    visitor.recordScore(state.score);
+    visitor.recordScore(state.score, currentMode);
     results.show(
       buildResultsView(state),
       recordLine({
         score: state.score,
-        personalBest: visitor.personalBest(),
+        personalBest: visitor.personalBest(currentMode),
         previousBest: saved.previousBest,
         place: saved.place,
         saved: store.healthy(),

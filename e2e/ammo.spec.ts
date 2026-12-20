@@ -43,14 +43,16 @@ async function checkAmmoCounter(page: Page): Promise<void> {
   await expect(ammo).toHaveAttribute('data-state', 'reloading');
   await expect(warning).toHaveText('RELOADING');
   await expect(page.locator('#hud-ammo-bar')).toBeVisible();
-  await advance(page, 30);
-  await page.waitForTimeout(100);
-  const half = await page.locator('#hud-ammo-bar .ammo-fill').evaluate((node) => {
+  // Read the bar and the countdown in one frame, independent of renderer speed.
+  const sample = await page.locator('#hud-ammo-bar .ammo-fill').evaluate((node) => {
     const bar = node.parentElement;
-    return bar ? node.getBoundingClientRect().width / bar.getBoundingClientRect().width : 0;
+    const left = window.__htn?.snapshot()?.player.reload;
+    if (!bar || !left) throw new Error('Expected a reload in progress');
+    return { fill: node.getBoundingClientRect().width / bar.getBoundingClientRect().width, left };
   });
-  expect(half).toBeGreaterThan(0.2);
-  expect(half).toBeLessThan(0.9);
+  expect(sample.fill).toBeGreaterThan(0);
+  expect(sample.fill).toBeLessThan(1);
+  expect(sample.fill).toBeCloseTo(1 - sample.left / 72, 2);
 
   await advance(page, 80);
   await expect(count).toHaveText('8 / 8');

@@ -49,6 +49,7 @@ test('captures staged render references and stays under the draw-call budget', a
     drawCalls: Number(document.getElementById('game-canvas')?.dataset.drawCalls ?? 0),
     zombieCount: window.__htn?.snapshot()?.enemies.length ?? 0,
   }));
+  console.log('Stress frame', stress);
   expect(stress.zombieCount).toBe(8);
   expect(stress.drawCalls).toBeGreaterThan(0);
   expect(stress.drawCalls).toBeLessThan(120);

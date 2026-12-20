@@ -91,6 +91,24 @@ describe('danger arrow from the player position', () => {
     expect(Math.abs(dangerArrow(state, 0)?.angle ?? 0)).toBeCloseTo(Math.PI, 6);
   });
 
+  it('selects the closer of two attacked windows after walking across the cabin', () => {
+    const state = createGameState('freeMove');
+    for (const window of [0, 2] as const)
+      state.enemies.push({
+        id: window + 1,
+        kind: 'walker',
+        window,
+        wave: 1,
+        phase: 'attacking',
+        hp: 80,
+        distance: 7.48,
+        timer: 0,
+      });
+    state.player.z = -5;
+    expect(dangerArrow(state, Math.PI / 2)?.window).toBe(2);
+    state.player.z = 5;
+    expect(dangerArrow(state, Math.PI / 2)?.window).toBe(0);
+  });
   it('is unchanged in Sprint', () => {
     const state = createGameState();
     state.enemies.push({
