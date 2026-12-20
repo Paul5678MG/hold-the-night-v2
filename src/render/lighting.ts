@@ -45,7 +45,11 @@ function patchVertexData(quads: FloorQuad[]): {
     const quad = quads[quadIndex];
     const vertices = quad?.vertices ?? [fallback, fallback, fallback, fallback];
     const vertexOffset = quadIndex * 4;
-    for (const point of vertices) positions.push(point.x, point.y, point.z);
+    // Bleed the fading edges into the board shadows instead of hard black gaps.
+    for (const [i, point] of vertices.entries()) {
+      const offset = quad ? (i < 2 ? 1 : -1) * SCENE.moon.patchSoftness : 0;
+      positions.push(point.x, point.y, point.z + offset);
+    }
     uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
     indices.push(
       vertexOffset,

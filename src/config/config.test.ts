@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BLOCK_TICKS,
   ACTORS,
+  CABIN,
   ENEMIES,
   ENEMY_KINDS,
   GOLD_BOX,
@@ -83,6 +84,99 @@ describe('config tables', () => {
     expect(WORLD.wallPlane - WORLD.structure.wallThickness / 2 - SCENE.lantern.lightOffset).toBe(
       5.75,
     );
+  });
+
+  it('uses the cabin sizes, colours and wood light formula of LOOK.md', () => {
+    expect(CABIN.light).toMatchObject({
+      base: [0.42, 0.47, 0.62],
+      lantern: [1.65, 0.84, 0.29],
+      moon: [0.22, 0.53, 0.87],
+      warm: [0.25, 0.092, 0.008],
+      lanternPoint: { x: 2.36, y: 2.34, z: 6.12 },
+      moonPoint: { x: 0, y: 2.3, z: 6.6 },
+      falloff: { constant: 0.42, quadratic: 0.45 },
+      flicker: 0.03,
+    });
+    expect(CABIN.wallPlanks).toMatchObject({ rows: 16, height: 0.35, gap: 0.01 });
+    expect(CABIN.wallPlanks.colors).toEqual([
+      '#855137',
+      '#986343',
+      '#764831',
+      '#945c40',
+      '#82553f',
+    ]);
+    expect(CABIN.floor.plankWidth).toBe(0.35);
+    expect(CABIN.floor.colors).toEqual(['#71513e', '#523f39', '#664b39', '#564239']);
+    expect(CABIN.posts).toMatchObject({
+      width: 0.28,
+      height: 5.4,
+      depth: 0.34,
+      x: [1.6, 3.1, 5.8, 6.74],
+      color: '#49302a',
+      edgeColor: '#88634d',
+      bandColor: '#343236',
+      bandY: [0.32, 4.47],
+    });
+    expect(CABIN.beams).toMatchObject({ y: [0.15, 3.86, 4.95], height: 0.3, color: '#56382c' });
+    expect(CABIN.braces.color).toBe('#684536');
+    expect(CABIN.windowTrim).toMatchObject({
+      width: 3.6,
+      height: 0.18,
+      depth: 0.68,
+      color: '#9b6544',
+      stripWidth: 3.63,
+      stripHeight: 0.04,
+      stripColor: '#c99667',
+    });
+    expect(CABIN.sign).toMatchObject({
+      width: 0.72,
+      height: 0.83,
+      y: 3.65,
+      color: '#242326',
+      frame: '#c68c4a',
+      letter: '#ffce82',
+    });
+    expect(CABIN.crates).toMatchObject({
+      size: 0.98,
+      frame: 0.1,
+      z: 6,
+      color: '#604432',
+      frameColor: '#986843',
+    });
+    expect(CABIN.crates.stacks).toEqual([
+      { x: 4.05, y: 0.51 },
+      { x: 5.07, y: 0.51 },
+      { x: 4.05, y: 1.51 },
+    ]);
+    expect(CABIN.door).toMatchObject({
+      x: -4.45,
+      width: 2.52,
+      height: 3.2,
+      planks: ['#896048', '#774934'],
+      iron: '#282a2e',
+      boards: '#9c663d',
+    });
+    expect(CABIN.map).toMatchObject({
+      x: -2.25,
+      y: 2.14,
+      width: 1.11,
+      height: 1.34,
+      frame: '#392622',
+      parchment: '#b69d6d',
+      trail: '#8b3023',
+    });
+    expect(CABIN.lantern).toMatchObject({
+      x: 2.36,
+      y: 2.34,
+      z: 6.2,
+      width: 0.28,
+      height: 0.54,
+      body: '#ffb940',
+      frame: '#332422',
+    });
+    expect(CABIN.flags).toEqual(['#b24522', '#487578']);
+    expect(CABIN.sky).toMatchObject({ horizon: '#3d87ba', zenith: '#091836' });
+    expect(CABIN.sky.moon).toMatchObject({ x: -1.35, y: 4.28, radius: 0.64 });
   });
 
   it('uses the specified window motion, repair, glass, and reward measurements', () => {

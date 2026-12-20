@@ -4,7 +4,7 @@ import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { SCENE, WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
+import { CABIN, SCENE, WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
 import { windowYaw } from './look';
 import type { RenderMaterials } from './materials';
 import { createPlank, mergeMeshes } from './meshUtils';
@@ -38,7 +38,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
   const glassByWindow: Mesh[] = [];
   const opening = WORLD.opening;
   const frame = WORLD.windowFrame;
-  const look = SCENE.window;
+  const trim = CABIN.windowTrim;
   const centerY = (opening.sill + opening.top) / 2;
   const glassZ = INNER_FACE + frame.glassInset;
   const random = createRng(SCENE.wood.seed + 2);
@@ -50,82 +50,19 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
     root.rotation.y = windowYaw(windowIndex);
     roots.push(root);
 
-    const headerY = opening.top + frame.width + look.headerHeight / 2;
-    const sillY = opening.sill - look.sillHeight / 2;
-    const headerZ = INNER_FACE - look.headerDepth / 2;
-    const sillZ = INNER_FACE - look.sillDepth / 2;
-    const frameParts: Mesh[] = [
-      createPlank(
-        scene,
-        `window-${label}-header`,
-        {
-          length: look.headerWidth,
-          height: look.headerHeight,
-          depth: look.headerDepth,
-          x: 0,
-          y: headerY,
-          z: headerZ,
-        },
-        random,
-      ),
-      createPlank(
-        scene,
-        `window-${label}-sill`,
-        {
-          length: look.headerWidth,
-          height: look.sillHeight,
-          depth: look.sillDepth,
-          x: 0,
-          y: sillY,
-          z: sillZ,
-        },
-        random,
-      ),
-      createPlank(
-        scene,
-        `window-${label}-lintel`,
-        {
-          length: opening.halfWidth * 2 + frame.width * 2,
-          height: frame.width,
-          depth: frame.depth,
-          x: 0,
-          y: opening.top + frame.width / 2,
-          z: INNER_FACE - frame.depth / 2,
-        },
-        random,
-      ),
-    ];
-    for (const sign of [-1, 1]) {
-      frameParts.push(
-        createPlank(
-          scene,
-          `window-${label}-jamb-${sign}`,
-          {
-            length: opening.top - opening.sill,
-            height: frame.width,
-            depth: frame.depth,
-            x: sign * (opening.halfWidth + frame.width / 2),
-            y: centerY,
-            z: INNER_FACE - frame.depth / 2,
-            roll: Math.PI / 2,
-          },
-          random,
-        ),
-      );
-    }
-    const mergedFrame = mergeMeshes(`window-${label}-frame`, frameParts, materials.trim);
-    mergedFrame.parent = root;
-    mergedFrame.freezeWorldMatrix();
-
+    // Header and sill wood is baked with the cabin; only the iron plates live here.
+    const headerY = opening.top + trim.height / 2;
+    const sillY = opening.sill - trim.height / 2;
+    const trimFrontZ = INNER_FACE - 0.02 - trim.depth / 2;
     const plates: Mesh[] = [];
-    const plateSize = { width: look.plateWidth, height: look.plateHeight, depth: 0.025 };
-    const boltSize = { width: 0.05, height: 0.05, depth: 0.03 };
+    const plateSize = { width: 0.12, height: 0.11, depth: 0.025 };
+    const boltSize = { width: 0.04, height: 0.04, depth: 0.03 };
     for (const sign of [-1, 1]) {
       for (const [part, y, frontZ] of [
-        ['header', headerY, INNER_FACE - look.headerDepth],
-        ['sill', sillY, INNER_FACE - look.sillDepth],
+        ['header', headerY, trimFrontZ],
+        ['sill', sillY, trimFrontZ],
       ] as const) {
-        const x = sign * look.plateX;
+        const x = sign * trim.plateX;
         addBox(scene, plates, `window-${label}-${part}-plate-${sign}`, plateSize, x, y, frontZ);
         addBox(
           scene,
@@ -229,8 +166,12 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
     }
     boardsByWindow.push(windowBoards);
 
-    const sign = CreatePlane(`window-${label}-sign`, { size: look.signSize }, scene);
-    sign.position.set(0, look.signY, look.signZ);
+    const sign = CreatePlane(
+      `window-${label}-sign`,
+      { width: CABIN.sign.width, height: CABIN.sign.height },
+      scene,
+    );
+    sign.position.set(0, CABIN.sign.y, CABIN.sign.z);
     sign.material = materials.signs[label];
     sign.parent = root;
     sign.freezeWorldMatrix();

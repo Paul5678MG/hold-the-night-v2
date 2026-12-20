@@ -2,14 +2,16 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
-import { SCENE, WORLD } from '../config';
+import { CABIN, SCENE, WORLD } from '../config';
 import type { RenderMaterials } from './materials';
 import { mergeMeshes } from './meshUtils';
 import { createRng } from './rng';
+import { hexToRgb } from './woodLight';
 
 const QUARTER = Math.PI / 2;
 
@@ -58,6 +60,25 @@ function addTree(
       },
       scene,
     );
+    // Alternate drooping tips and recessed branches on each tier, including the cap.
+    const data = VertexData.ExtractFromMesh(cone);
+    const { positions, indices, normals } = data;
+    if (positions && indices && normals) {
+      for (let i = 0; i < positions.length; i += 3) {
+        if ((positions[i + 1] ?? 0) >= 0) continue;
+        const dx = positions[i] ?? 0;
+        const dz = positions[i + 2] ?? 0;
+        const spoke = Math.round((Math.atan2(dz, dx) * forest.canopyTessellation) / (2 * Math.PI));
+        if (spoke % 2) {
+          positions[i] = dx * forest.branchInset;
+          positions[i + 2] = dz * forest.branchInset;
+        } else if (dx || dz) {
+          positions[i + 1] = -coneHeight * (0.5 + forest.branchDrop);
+        }
+      }
+      VertexData.ComputeNormals(positions, indices, normals);
+      data.applyToMesh(cone);
+    }
     cone.position.set(
       x,
       height * forest.canopyBaseYOffsetScale + tierHeight * tier + coneHeight / 2,
@@ -70,6 +91,65 @@ function addTree(
   }
 }
 
+/** Sky colour at an elevation in radians, interpolated between the configured stops. */
+export function skyColorAt(elevation: number): [number, number, number] {
+  const stops = CABIN.sky.stops;
+  const first = stops[0];
+  if (!first) throw new RangeError('The sky needs colour stops');
+  let previous: (typeof stops)[number] = first;
+  for (const stop of stops) {
+    if (elevation <= stop.elevation) {
+      const span = stop.elevation - previous.elevation;
+      const t = span <= 0 ? 1 : (elevation - previous.elevation) / span;
+      const a = hexToRgb(previous.color);
+      const b = hexToRgb(stop.color);
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    }
+    previous = stop;
+  }
+  const [r, g, b] = hexToRgb(previous.color);
+  return [r, g, b];
+}
+
+function createSkyDome(scene: Scene): Mesh {
+  const sky = CABIN.sky;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const rings = sky.stops.map((stop) => stop.elevation);
+  const columns = sky.segments;
+  for (const elevation of rings) {
+    const color = skyColorAt(elevation);
+    for (let column = 0; column <= columns; column += 1) {
+      const azimuth = (column / columns) * Math.PI * 2;
+      const flat = Math.cos(elevation) * sky.radius;
+      positions.push(
+        Math.sin(azimuth) * flat,
+        Math.sin(elevation) * sky.radius,
+        Math.cos(azimuth) * flat,
+      );
+      colors.push(color[0], color[1], color[2], 1);
+    }
+  }
+  for (let ring = 0; ring < rings.length - 1; ring += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const a = ring * (columns + 1) + column;
+      const b = a + columns + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const normals: number[] = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+  const data = new VertexData();
+  data.positions = positions;
+  data.colors = colors;
+  data.indices = indices;
+  data.normals = normals;
+  const dome = new Mesh('outside-night-sky', scene);
+  data.applyToMesh(dome, false);
+  return dome;
+}
+
 export function createOutside(scene: Scene, materials: RenderMaterials): void {
   scene.clearColor = Color4.FromHexString(`${SCENE.palette.sky}ff`);
   scene.fogMode = Scene.FOGMODE_LINEAR;
@@ -79,22 +159,21 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
 
   const forest = SCENE.forest;
   const skyMaterial = new StandardMaterial('outside-night-sky-material', scene);
-  skyMaterial.diffuseColor = Color3.FromHexString(SCENE.palette.nightSky);
-  skyMaterial.emissiveColor = Color3.FromHexString(SCENE.palette.nightSky);
+  skyMaterial.diffuseColor = Color3.White();
+  skyMaterial.emissiveColor = Color3.White();
   skyMaterial.specularColor = Color3.Black();
   skyMaterial.disableLighting = true;
   skyMaterial.backFaceCulling = false;
   skyMaterial.disableDepthWrite = true;
   skyMaterial.fogEnabled = false;
-  const sky = CreateBox('outside-night-sky', { size: forest.skySize }, scene);
-  sky.position.y = forest.skyHeight;
+  // Not frozen: an infinite-distance mesh follows the walking camera every frame.
+  const sky = createSkyDome(scene);
   sky.material = skyMaterial;
   sky.isPickable = false;
   sky.infiniteDistance = true;
   sky.applyFog = false;
-  sky.freezeWorldMatrix();
 
-  const groundSize = forest.maxRadius * 2 + WORLD.cabinSize;
+  const groundSize = CABIN.sky.groundRadius * 2;
   const ground = CreateGround(
     'outside-ground',
     { width: groundSize, height: groundSize, subdivisions: 1 },
@@ -140,16 +219,15 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
     foliage.freezeWorldMatrix();
   }
 
-  const moon = CreateDisc(
-    'outside-moon',
-    { radius: SCENE.moon.discSize / 2, tessellation: 24 },
-    scene,
-  );
-  moon.position.set(
-    SCENE.moon.discPosition.x,
-    SCENE.moon.discPosition.y,
-    SCENE.moon.discPosition.z,
-  );
+  const moonSpec = CABIN.sky.moon;
+  const halo = CreatePlane('outside-moon-halo', { size: moonSpec.haloRadius * 2 }, scene);
+  halo.position.set(moonSpec.x, moonSpec.y, moonSpec.z + 0.05);
+  halo.material = materials.moonHalo;
+  halo.isPickable = false;
+  halo.freezeWorldMatrix();
+
+  const moon = CreateDisc('outside-moon', { radius: moonSpec.radius, tessellation: 24 }, scene);
+  moon.position.set(moonSpec.x, moonSpec.y, moonSpec.z);
   moon.material = materials.moonDisc;
   moon.isPickable = false;
   moon.freezeWorldMatrix();

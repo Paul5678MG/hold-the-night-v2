@@ -1,6 +1,7 @@
 export * from './actors';
 export * from './audio';
 export * from './booth';
+export * from './cabin';
 export * from './enemies';
 export * from './freeMove';
 export * from './scoring';
