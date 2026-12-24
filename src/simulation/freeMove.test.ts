@@ -278,3 +278,121 @@ describe('enemies inside chase the player', () => {
     expect(enemy.x).toBeUndefined();
   });
 });
+
+describe('enemies inside reach a moving player', () => {
+  function insideAt(state: GameState, x: number, z: number, kind: Enemy['kind'] = 'walker'): Enemy {
+    const enemy = addEnemy(state, { window: 0, phase: 'inside', kind });
+    enemy.x = x;
+    enemy.z = z;
+    return enemy;
+  }
+
+  /** Runs past the enemies from side to side, changing direction every `turn` ticks. */
+  function pace(state: GameState, ticks: number, turn: number): void {
+    for (let tick = 0; tick < ticks && state.status === 'running'; tick += 1) {
+      runTicks(state, 1, walking(0, Math.floor(tick / turn) % 2 === 0 ? 1 : -1));
+    }
+  }
+
+  it.each(['walker', 'runner', 'brute'] as const)(
+    'a %s hits a player who never stops moving next to it',
+    (kind) => {
+      const state = emptyState('freeMove');
+      insideAt(state, 0, 0.9, kind);
+      state.player.x = -1.8;
+      pace(state, 8 * TICK_RATE, 60);
+      expect(state.player.hp).toBeLessThan(100);
+    },
+  );
+
+  it('never hits faster than its attack interval', () => {
+    const state = emptyState('freeMove');
+    insideAt(state, 0, 1.4);
+    const hits: number[] = [];
+    for (let tick = 0; tick < 8 * TICK_RATE; tick += 1) {
+      const right = Math.floor(tick / 20) % 2 === 0 ? 1 : -1;
+      const events = runTicks(state, 1, walking(0, right))[0] ?? [];
+      if (events.some((event) => event.type === 'PlayerHit')) hits.push(tick);
+    }
+    expect(hits.length).toBeGreaterThan(2);
+    for (let index = 1; index < hits.length; index += 1) {
+      const gap = (hits[index] ?? 0) - (hits[index - 1] ?? 0);
+      expect(gap).toBeGreaterThanOrEqual(ENEMIES.walker.attackTicks);
+    }
+  });
+
+  it('never hits from beyond its reach', () => {
+    const state = emptyState('freeMove');
+    state.player.z = -5;
+    const enemy = insideAt(state, 0, 5.88);
+    while (gapToPlayer(state, enemy) > FREE_MOVE.attackReach + 0.05) runTicks(state, 1);
+    expect(state.player.hp).toBe(100);
+  });
+
+  it('gives a short warning time on contact instead of hitting at once', () => {
+    const state = emptyState('freeMove');
+    const enemy = insideAt(state, 0, 5.88);
+    while (gapToPlayer(state, enemy) > FREE_MOVE.attackReach) runTicks(state, 1);
+    runTicks(state, FREE_MOVE.windupTicks - 2);
+    expect(state.player.hp).toBe(100);
+    runTicks(state, 3);
+    expect(state.player.hp).toBe(100 - ENEMIES.walker.damage);
+  });
+
+  it('lets the player dodge a hit by leaving the reach in time', () => {
+    const state = emptyState('freeMove');
+    insideAt(state, 0, 1.5);
+    runTicks(state, 60, walking(-1, 0));
+    expect(state.player.hp).toBe(100);
+  });
+});
+
+describe('enemies inside block the way', () => {
+  function insideAt(state: GameState, x: number, z: number): Enemy {
+    const enemy = addEnemy(state, { window: 0, phase: 'inside' });
+    enemy.x = x;
+    enemy.z = z;
+    return enemy;
+  }
+
+  it('cannot be walked through', () => {
+    const state = emptyState('freeMove');
+    const enemy = insideAt(state, 0, 2);
+    for (let tick = 0; tick < 60; tick += 1) {
+      runTicks(state, 1, walking(1, 0));
+      expect(gapToPlayer(state, enemy)).toBeGreaterThanOrEqual(FREE_MOVE.bodyGap - 1e-6);
+    }
+    expect(state.player.z).toBeLessThan(enemy.z ?? 0);
+  });
+
+  it('can be walked around when not met head-on', () => {
+    const state = emptyState('freeMove');
+    const enemy = insideAt(state, 0.3, 1.5);
+    runTicks(state, 90, walking(1, 0));
+    expect(state.player.z).toBeGreaterThan(enemy.z ?? 0);
+  });
+
+  it('keeps the gap to every enemy of a group and stays inside the cabin', () => {
+    const state = emptyState('freeMove');
+    state.player.x = 4;
+    state.player.z = 4;
+    const group = [insideAt(state, 2.8, 4.6), insideAt(state, 4.6, 2.8), insideAt(state, 3, 3)];
+    for (let tick = 0; tick < 240 && state.status === 'running'; tick += 1) {
+      const angle = tick / 15;
+      runTicks(state, 1, walking(Math.cos(angle), Math.sin(angle)));
+      for (const enemy of group) {
+        expect(gapToPlayer(state, enemy)).toBeGreaterThanOrEqual(FREE_MOVE.bodyGap - 1e-6);
+      }
+      expect(Math.abs(state.player.x)).toBeLessThanOrEqual(FREE_MOVE.limit);
+      expect(Math.abs(state.player.z)).toBeLessThanOrEqual(FREE_MOVE.limit);
+    }
+  });
+
+  it('does not block at a body that is already dead', () => {
+    const state = emptyState('freeMove');
+    const enemy = insideAt(state, 0, 1);
+    enemy.phase = 'dead';
+    runTicks(state, 60, walking(1, 0));
+    expect(state.player.z).toBeGreaterThan(2);
+  });
+});

@@ -37,8 +37,14 @@ export const FREE_MOVE = {
   limit: 5.04,
   /** Distance on the floor to the window centre within which boards can be placed. */
   buildRange: 3.5,
-  /** Enemies inside stop this far from the player and attack. */
+  /** Enemies inside stop this far from the player. */
   chaseStop: 1.36,
+  /** Enemies inside can hit up to this distance, so moving next to one is not safe. */
+  attackReach: 1.65,
+  /** A rested enemy hits after this long within reach. */
+  windupTicks: 24,
+  /** The player cannot get closer than this to an enemy inside. Below the landing gap of 0.84. */
+  bodyGap: 0.8,
   /** Light head bob: height in metres and walked metres per footstep. */
   bob: { amplitude: 0.028, stepLength: 1.9 },
 } as const;
