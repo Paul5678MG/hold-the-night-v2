@@ -42,83 +42,6 @@ function hexToRgb(hex: string): [number, number, number] {
   return [color.r * 255, color.g * 255, color.b * 255];
 }
 
-function shade(hex: string, factor: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  const channel = (value: number): number => Math.max(0, Math.min(255, Math.round(value * factor)));
-  return `rgb(${channel(r)}, ${channel(g)}, ${channel(b)})`;
-}
-
-function createWoodTexture(scene: Scene): DynamicTexture {
-  const width = 1024;
-  const height = 512;
-  const strips = SCENE.wood.strips;
-  const stripHeight = height / strips;
-  const random = createRng(SCENE.wood.seed);
-  const texture = new DynamicTexture('wood-grain', { width, height }, scene, true);
-  const context = texture.getContext();
-
-  for (let strip = 0; strip < strips; strip += 1) {
-    const top = strip * stripHeight;
-    const base = SCENE.wood.plankColors[strip % SCENE.wood.plankColors.length] ?? '#8c5b37';
-    context.fillStyle = base;
-    context.fillRect(0, top, width, stripHeight);
-
-    for (let band = 0; band < 5; band += 1) {
-      context.fillStyle = shade(base, 0.9 + random() * 0.2);
-      const bandY = top + random() * stripHeight;
-      context.fillRect(0, bandY, width, 2 + random() * 6);
-    }
-
-    for (let line = 0; line < 14; line += 1) {
-      const y = top + 4 + random() * (stripHeight - 8);
-      const amplitude = 0.6 + random() * 2.2;
-      const frequency = 0.004 + random() * 0.01;
-      const phase = random() * Math.PI * 2;
-      context.strokeStyle = random() < 0.65 ? SCENE.wood.grainDark : SCENE.wood.grainLight;
-      context.lineWidth = 0.6 + random() * 1.4;
-      context.beginPath();
-      context.moveTo(0, y);
-      for (let x = 16; x <= width; x += 16) {
-        context.lineTo(x, y + Math.sin(x * frequency + phase) * amplitude);
-      }
-      context.stroke();
-    }
-
-    const knots = strip % 2 === 0 ? 1 : 0;
-    for (let knot = 0; knot < knots; knot += 1) {
-      const x = 60 + random() * (width - 120);
-      const y = top + stripHeight * (0.3 + random() * 0.4);
-      const radiusX = 9 + random() * 10;
-      const radiusY = 4 + random() * 4;
-      for (let ring = 3; ring >= 0; ring -= 1) {
-        context.fillStyle = ring % 2 === 0 ? SCENE.wood.knot : shade(base, 0.75);
-        const ringX = radiusX * (1 + ring * 0.55);
-        const ringY = radiusY * (1 + ring * 0.45);
-        context.save();
-        context.translate(x, y);
-        context.scale(ringX / ringY, 1);
-        context.beginPath();
-        context.arc(0, 0, ringY, 0, Math.PI * 2);
-        context.fill();
-        context.restore();
-      }
-    }
-
-    context.fillStyle = shade(base, 0.55);
-    context.fillRect(0, top, width, 3);
-    context.fillStyle = shade(base, 1.18);
-    context.fillRect(0, top + 3, width, 2);
-    context.fillStyle = shade(base, 0.5);
-    context.fillRect(0, top + stripHeight - 3, width, 3);
-  }
-
-  texture.wrapU = Texture.WRAP_ADDRESSMODE;
-  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  texture.anisotropicFilteringLevel = 4;
-  texture.update();
-  return texture;
-}
-
 /** A neutral grain: soft bands and lines along the board, a few knots, dark joints. */
 function createGrainTexture(scene: Scene): DynamicTexture {
   const width = 1024;
@@ -340,9 +263,9 @@ function additiveMaterial(
 }
 
 export function createMaterials(scene: Scene): RenderMaterials {
-  const woodTexture = createWoodTexture(scene);
+  const grainTexture = createGrainTexture(scene);
   const bakedWood = new StandardMaterial('cabin-baked-wood-material', scene);
-  bakedWood.diffuseTexture = createGrainTexture(scene);
+  bakedWood.diffuseTexture = grainTexture;
   bakedWood.diffuseColor = Color3.White();
   // Unlit StandardMaterial still needs a light term to show the vertex colors.
   bakedWood.emissiveColor = Color3.White();
@@ -350,13 +273,8 @@ export function createMaterials(scene: Scene): RenderMaterials {
   bakedWood.specularColor = Color3.Black();
   bakedWood.disableLighting = true;
 
-  const boards = WORLD.boards.colors.map((_, index) =>
-    woodMaterial(
-      scene,
-      `board-material-${index}`,
-      woodTexture,
-      SCENE.palette.boardTints[index % SCENE.palette.boardTints.length] ?? '#ffc48a',
-    ),
+  const boards = WORLD.boards.colors.map((color, index) =>
+    woodMaterial(scene, `board-material-${index}`, grainTexture, color),
   );
 
   const glass = colorMaterial(scene, 'window-glass-material', SCENE.palette.glass);
