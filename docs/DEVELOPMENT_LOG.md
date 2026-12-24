@@ -209,3 +209,11 @@ Reviewed SPEC.md against configuration, simulation, UI, persistence and browser 
 - Finding: the code has exactly two modes. The second one was shown under three names: MOUSE ONLY, SPRINT and EVENT SPRINT.
 - Change: visitors now see only FREE MOVE and MOUSE ONLY, from one list in `src/config`, on the start buttons, record tabs, results and live board. Internal ids, saved records and the live board address are the same.
 - Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. Lobby and results were checked by eye.
+
+## README and license · 2026-12-24
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used.
+- Request (Paul): write the README and add the MIT license.
+- Junie's share in the README is an estimate: lines added in `src` and `e2e`, per commit, grouped by the tool that led each session in this log. Some of those commits also include corrections by other tools.
+- The two images are captures from the browser tests. The game code did not change.
+- Human corrections (Paul): asked for a short tools section with Junie first.
