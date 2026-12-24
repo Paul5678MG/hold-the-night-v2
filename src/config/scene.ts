@@ -108,6 +108,15 @@ export const SCENE = {
     corridorHalfAngle: 0.105,
     cabinClearance: 9,
     seed: 3407,
+    /** Short firs far behind each window, low enough to stay under the moon. */
+    distant: {
+      perWindow: 17,
+      radius: 32,
+      radiusJitter: 3,
+      halfAngle: 0.32,
+      minHeight: 2.4,
+      maxHeight: 4,
+    },
   },
   look: { sensitivity: 0.0025 },
   aim: { maxDistance: 60 },

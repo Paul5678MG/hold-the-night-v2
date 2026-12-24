@@ -7,7 +7,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
-import { CABIN, SCENE, WORLD } from '../config';
+import { CABIN, SCENE, WINDOW_COUNT, WORLD } from '../config';
 import type { RenderMaterials } from './materials';
 import { mergeMeshes } from './meshUtils';
 import { createRng } from './rng';
@@ -203,6 +203,20 @@ export function createOutside(scene: Scene, materials: RenderMaterials): void {
       const canopyAngle = (height * 0.25) / treeRadius;
       if (Math.max(Math.abs(x), Math.abs(z)) < forest.cabinClearance) continue;
       if (angleFromWindowAxis(x, z) < forest.corridorHalfAngle + canopyAngle * 0.5) continue;
+      addTree(scene, trunkMeshes, foliageMeshes, treeIndex, x, z, height);
+      treeIndex += 1;
+    }
+  }
+
+  const distant = forest.distant;
+  for (let side = 0; side < WINDOW_COUNT; side += 1) {
+    for (let index = 0; index < distant.perWindow; index += 1) {
+      const step = (index + 0.5 + (random() - 0.5) * 0.6) / distant.perWindow;
+      const angle = side * QUARTER + (step * 2 - 1) * distant.halfAngle;
+      const radius = distant.radius + (random() - 0.5) * 2 * distant.radiusJitter;
+      const height = distant.minHeight + random() * (distant.maxHeight - distant.minHeight);
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius;
       addTree(scene, trunkMeshes, foliageMeshes, treeIndex, x, z, height);
       treeIndex += 1;
     }
