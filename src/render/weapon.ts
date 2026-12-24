@@ -1,4 +1,3 @@
-import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
@@ -106,8 +105,6 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     flashMaterial.diffuseColor = Color3.Black();
     flashMaterial.emissiveColor = Color3.FromHexString(config.flash.colors[weaponId]);
     flashMaterial.disableLighting = true;
-    flashMaterial.alpha = config.flash.alpha;
-    flashMaterial.alphaMode = Constants.ALPHA_ADD;
     flashMaterial.backFaceCulling = false;
     flashMaterials.set(weaponId, flashMaterial);
 
@@ -117,6 +114,7 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       scene,
     );
     core.parent = flashRoot;
+    core.rotation.z = config.flash.coreRotation;
     core.material = flashMaterial;
     core.renderingGroupId = 1;
     core.isPickable = false;
@@ -128,6 +126,11 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       );
       mesh.parent = flashRoot;
       mesh.rotation.z = ray.rotation;
+      mesh.position.set(
+        -Math.sin(ray.rotation) * ray.offset,
+        Math.cos(ray.rotation) * ray.offset,
+        0,
+      );
       mesh.material = flashMaterial;
       mesh.renderingGroupId = 1;
       mesh.isPickable = false;
@@ -145,7 +148,6 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
     for (const weaponId of WEAPON_IDS) {
       const root = roots.get(weaponId);
       const flashRoot = flashRoots.get(weaponId);
-      const flashMaterial = flashMaterials.get(weaponId);
       if (!root) continue;
       root.setEnabled(visible && weaponId === state.player.weapon);
       flashRoot?.setEnabled(
@@ -157,7 +159,6 @@ export function createWeapon(scene: Scene, camera: UniversalCamera): WeaponView 
       );
       if (flashRoot && pose.flash)
         flashRoot.scaling.setAll(1 + config.flashExpansion * (1 - pose.flashStrength));
-      if (flashMaterial) flashMaterial.alpha = config.flash.alpha * pose.flashStrength;
       if (weaponId === state.player.weapon) {
         root.position.set(pose.offset.x, pose.offset.y, pose.offset.z);
         root.rotation.set(config.pitch + pose.pitch, config.yaw, config.roll + pose.roll);

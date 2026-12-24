@@ -261,14 +261,15 @@ export const ACTORS = {
     flashExpansion: 0.42,
     flashTicks: 4,
     flash: {
-      alpha: 0.9,
       colors: { sentinel: '#ffbc52', arc: '#73ffff', breaker: '#ff773a' },
       core: { width: 0.082, height: 0.066 },
+      coreRotation: -0.5,
+      /** Opaque blades around the core; `offset` is the distance from the muzzle to their middle. */
       rays: [
-        { width: 0.009, height: 0.18, rotation: 0 },
-        { width: 0.009, height: 0.18, rotation: 0.7853981634 },
-        { width: 0.009, height: 0.18, rotation: 1.5707963268 },
-        { width: 0.009, height: 0.18, rotation: 2.3561944902 },
+        { width: 0.016, height: 0.15, rotation: -0.25, offset: 0.09 },
+        { width: 0.016, height: 0.1, rotation: 1.32, offset: 0.09 },
+        { width: 0.016, height: 0.15, rotation: 2.89, offset: 0.09 },
+        { width: 0.016, height: 0.1, rotation: 4.46, offset: 0.09 },
       ],
     },
     muzzles: {
