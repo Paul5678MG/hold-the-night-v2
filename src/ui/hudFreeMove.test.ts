@@ -33,7 +33,7 @@ describe('Free Move help text', () => {
     const state = createGameState();
     const window = state.windows[0];
     if (window) window.boards = 1;
-    expect(helpText(state, 0)).toBe('WINDOW A · HOLD RIGHT TO PLACE WOOD');
+    expect(helpText(state, 0)).toBe('HOLD RIGHT CLICK OR E · PLACE BOARD');
   });
 });
 

@@ -168,6 +168,22 @@ test('holding right click repairs a broken A board and shows the preview', async
   expect(browserErrors).toEqual([]);
 });
 
+test('mouse only mode: the hint names the buttons and E also places a board', async ({ page }) => {
+  const browserErrors = collectBrowserErrors(page);
+  await startDebugRun(page);
+  await waitForBoardCountA(page, 2);
+  await page.evaluate(() => window.__htn?.aimAt(0, 'head'));
+  await advance(page, 1);
+  await expect(page.locator('#hud-help')).toHaveText('HOLD RIGHT CLICK OR E · PLACE BOARD');
+  await page.screenshot({ path: 'test-results/combat/combat-repair-hint.png' });
+
+  await page.keyboard.down('KeyE');
+  await advance(page, 60);
+  await page.keyboard.up('KeyE');
+  expect((await snapshot(page)).stats.repairs).toBe(1);
+  expect(browserErrors).toEqual([]);
+});
+
 test('a zombie reaches the cabin and uses the inside pose', async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await startDebugRun(page);

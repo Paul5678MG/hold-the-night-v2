@@ -38,7 +38,7 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['WASD', 'Move'],
   ['MOUSE', 'Aim'],
   ['LEFT CLICK', 'Fire'],
-  ['E', 'Place board'],
+  ['E / RIGHT CLICK', 'Place board'],
   ['R', 'Reload'],
 ];
 

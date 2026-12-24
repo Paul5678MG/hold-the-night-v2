@@ -203,7 +203,7 @@ export function helpText(state: GameState, looked: WindowId | null): string | nu
     if (state.mode === 'freeMove') {
       return inBuildRange(state, looked) ? 'HOLD E · PLACE BOARD' : 'GET CLOSER';
     }
-    return `WINDOW ${WINDOW_LABELS[looked]} · HOLD RIGHT TO PLACE WOOD`;
+    return 'HOLD RIGHT CLICK OR E · PLACE BOARD';
   }
   return null;
 }
