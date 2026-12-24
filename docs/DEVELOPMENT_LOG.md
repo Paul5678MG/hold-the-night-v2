@@ -201,3 +201,11 @@ Reviewed SPEC.md against configuration, simulation, UI, persistence and browser 
 - Tests: running from side to side past a walker or a runner for 8 s cost no health before the fix. New tests cover that, the attack interval, the reach, the dodge, the collision and E in Sprint.
 - Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. In a scripted browser run that kept moving and never fired, the player was hit 10 times, never overlapped an enemy and lost at 25.8 s.
 - Not checked: whether the new pressure feels fair to people.
+
+## Mode names · 2026-12-24
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used.
+- Human correction (Paul): the lobby looked like it had three modes. He asked for a check of the code and a single naming.
+- Finding: the code has exactly two modes. The second one was shown under three names: MOUSE ONLY, SPRINT and EVENT SPRINT.
+- Change: visitors now see only FREE MOVE and MOUSE ONLY, from one list in `src/config`, on the start buttons, record tabs, results and live board. Internal ids, saved records and the live board address are the same.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. Lobby and results were checked by eye.

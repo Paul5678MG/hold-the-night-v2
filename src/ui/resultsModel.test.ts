@@ -9,7 +9,7 @@ describe('buildResultsView', () => {
     state.tick = 25 * 60;
     state.stats.damageTaken = 100;
     const view = buildResultsView(state);
-    expect(view.heading).toBe('EVENT SPRINT / OVERRUN');
+    expect(view.heading).toBe('MOUSE ONLY / OVERRUN');
     expect(view.score).toBe('0 PTS');
     expect(view.rows.map((row) => row.label)).toEqual([
       'Wave',
@@ -45,7 +45,7 @@ describe('buildResultsView', () => {
     state.stats.shots = 10;
     state.stats.hits = 7;
     const view = buildResultsView(state);
-    expect(view.heading).toBe('EVENT SPRINT / SURVIVED');
+    expect(view.heading).toBe('MOUSE ONLY / SURVIVED');
     expect(view.score).toBe('12,345 PTS');
     expect(view.rows.find((row) => row.label === 'Aim')?.value).toBe('70%');
     expect(view.rows.find((row) => row.label === 'Time')?.value).toBe('2:15');

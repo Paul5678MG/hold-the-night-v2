@@ -94,7 +94,8 @@ Everything not listed here is the same as in Sprint, and the rules of Sprint mus
 
 ## 4. Screens
 
-- **Lobby:** title HOLD THE / NIGHT, "170 seconds. Four windows. One record.", a large START button for Free Move, its controls (WASD move, mouse aim, left click fire, E or right click place board, R reload), MOUSE ONLY · 135 S as a second, smaller button for Sprint, local top 10 of the selected mode, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **Lobby:** title HOLD THE / NIGHT, "170 seconds. Four windows. One record.", a large START · FREE MOVE button for Free Move, its controls (WASD move, mouse aim, left click fire, E or right click place board, R reload), MOUSE ONLY · 135 S as a second, smaller button for Sprint, local top 10 of the selected mode, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **Mode names:** there are exactly two modes. Visitors see FREE MOVE and MOUSE ONLY on every screen (start buttons, record tabs, results, live board). Sprint is only the internal name of MOUSE ONLY.
 - **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon at the bottom; an ammo counter; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
 - **Ammo counter:** bottom right, large enough to read without looking away from the crosshair, as bullets left / magazine size, for example `6 / 8`. At 25 % or less it turns `#ff6540` and shows `LOW AMMO`. While reloading it shows `RELOADING` and a bar that fills up. Same in both modes.
 - **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then a nickname, save, play again.

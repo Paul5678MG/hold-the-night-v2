@@ -1,4 +1,4 @@
-import { BOARD, MODE_TIMING } from '../config';
+import { BOARD, MODE_LABELS, MODE_TIMING } from '../config';
 import type { GameMode } from '../config';
 import { topEntries } from '../persistence/records';
 import type { BoardData } from '../persistence/types';
@@ -29,11 +29,6 @@ interface BoardRow {
   readonly score: HTMLElement;
 }
 
-const MODE_LABELS: Readonly<Record<GameMode, string>> = {
-  freeMove: 'FREE MOVE',
-  sprint: 'SPRINT',
-};
-
 const CONTROLS: readonly (readonly [string, string])[] = [
   ['WASD', 'Move'],
   ['MOUSE', 'Aim'],
@@ -59,10 +54,14 @@ export function createLobby(handlers: LobbyHandlers): LobbyScreen {
     `${MODE_TIMING.freeMove.runSeconds} seconds. Four windows. One record.`,
   );
 
-  const startFree = button('START  ▶', 'primary large start-main', 'start-free');
+  const startFree = button(
+    `START · ${MODE_LABELS.freeMove}  ▶`,
+    'primary large start-main',
+    'start-free',
+  );
   startFree.addEventListener('click', () => handlers.onStart('freeMove'));
   const start = button(
-    `MOUSE ONLY · ${MODE_TIMING.sprint.runSeconds} S`,
+    `${MODE_LABELS.sprint} · ${MODE_TIMING.sprint.runSeconds} S`,
     'ghost small',
     'start-sprint',
   );

@@ -3,6 +3,12 @@ import { RUN_SECONDS, TICK_RATE } from './world';
 
 export type GameMode = 'sprint' | 'freeMove';
 
+/** The only names a visitor sees for the two modes, on every screen. */
+export const MODE_LABELS: Readonly<Record<GameMode, string>> = {
+  freeMove: 'FREE MOVE',
+  sprint: 'MOUSE ONLY',
+};
+
 export interface ModeTiming {
   readonly runSeconds: number;
   readonly runTicks: number;
