@@ -174,3 +174,38 @@ Reviewed SPEC.md against configuration, simulation, UI, persistence and browser 
 - Clarifications retained for compatibility with Sprint tests. The arrow prioritizes inside threats, then climbers, then attackers before distance. A kill at the window means attacking or climbing, excluding enemies still approaching or queued. Nickname letters are ASCII. The clock advances during blur but the renderer limits catch-up to eight ticks per frame under stalls. The booth machine, physical second display and sustained frame rate still need on-site checks.
 - Typecheck, lint, 361 Vitest tests and the production build passed. A local preview lock prevented Playwright from starting initially. After stopping that preview, all 30 Chromium tests passed, including 30 accelerated runs per mode, offline reload, focus, nickname and a second browser window. The staged eight-enemy frame took 73 draw calls.
 - Additional headless Chrome check at 1280 × 720, three accelerated runs per mode with no page errors. Canvas ready in 749 ms, later starts to HUD in 29–40 ms. Counting renderer draw-counter updates over three seconds per mode gave 177.1 FPS in Free Move and 180.1 FPS in Sprint on this machine. Main JavaScript chunk 1,500,100 bytes, 369,514 gzip. Vite still warns about chunk size. Test captures stayed local. No human corrections reported.
+
+## Final polish · 2026-12-23
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used, no JetBrains AI credits were left.
+- Request (Paul): apply the visual fixes found while comparing the build with `docs/reference/detail`, test everything and leave it ready to play. Work on a separate branch.
+- Live board: 12-letter nicknames and five-digit scores fit, and SCORE sits over its column.
+- Gold box: moved inside the cabin (x -1.65, y 1.38, z 4), in front of the boards that used to hide it, in `#ffa43c`.
+- Boards: they use the neutral grain with the board colours of the spec. The old brown texture multiplied a tint and came out too dark, so it was removed.
+- Muzzle flash: four opaque blades around a turned core, two of them shorter, with no additive blending or fade.
+- Shelves at windows B and D hold four boxes per level, inside the merged cabin mesh.
+- Forest: a row of short distant firs behind each window, under the moon.
+- Tests: the leaderboard fit test and the gold box position test failed before their fixes. A new browser test defends block 1 and then shoots the gold box. The flash, boards, shelves and firs were checked by eye against the reference images, not by a test.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 361 unit tests, production build and 31 Chromium tests passed. Eight-enemy frame: 73 draw calls. Running two browser suites at once made timing-sensitive tests fail, and they passed when run alone.
+- Not changed: rules, difficulty and `src/simulation`. Not checked: people playing, booth hardware and two physical monitors.
+- Human corrections: none so far. Paul has not played this build yet.
+
+## Fixes from Paul's playtest · 2026-12-24
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used.
+- Human corrections (Paul, after playing the polished build): he found no way to rebuild boards in the mouse only mode, and he could walk through zombies in Free Move without ever being hit as long as he kept moving.
+- Causes: Sprint already placed boards with right click, but E was ignored there and the hint only said HOLD RIGHT. In Free Move there was no body collision, and an enemy restarted its attack from zero each time the player stepped out of 1.36 m.
+- Building: E now works in both modes, the Sprint hint reads HOLD RIGHT CLICK OR E · PLACE BOARD, and the lobby lists both buttons.
+- Enemies inside (Free Move only): the attack recharges during the chase, they hit from up to 1.65 m, and the last 0.4 s only counts within reach, so a hit can be dodged. The player keeps at least 0.8 m from their bodies and slides around them.
+- Effect on difficulty: an enemy that has been chasing now lands its first hit sooner, 0.4 s after getting within reach. Enemy speed, damage and attack intervals are unchanged. Sprint combat is unchanged.
+- Tests: running from side to side past a walker or a runner for 8 s cost no health before the fix. New tests cover that, the attack interval, the reach, the dodge, the collision and E in Sprint.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. In a scripted browser run that kept moving and never fired, the player was hit 10 times, never overlapped an enemy and lost at 25.8 s.
+- Not checked: whether the new pressure feels fair to people.
+
+## Mode names · 2026-12-24
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used.
+- Human correction (Paul): the lobby looked like it had three modes. He asked for a check of the code and a single naming.
+- Finding: the code has exactly two modes. The second one was shown under three names: MOUSE ONLY, SPRINT and EVENT SPRINT.
+- Change: visitors now see only FREE MOVE and MOUSE ONLY, from one list in `src/config`, on the start buttons, record tabs, results and live board. Internal ids, saved records and the live board address are the same.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. Lobby and results were checked by eye.

@@ -1,4 +1,4 @@
-import { BOARD, MODE_TIMING, WAVE_COUNT } from '../config';
+import { BOARD, MODE_LABELS, MODE_TIMING, WAVE_COUNT } from '../config';
 import type { GameMode } from '../config';
 import type { BoardData, RunRecord } from '../persistence/types';
 import { el, setClass, setHidden, setText } from '../ui/dom';
@@ -41,8 +41,7 @@ export function createBoardView(root: HTMLElement, mode: GameMode): BoardView {
   const title = el('h1', 'lb-title');
   title.append(el('span', '', 'HOLD THE '), el('span', 'lb-accent', 'NIGHT'));
   const side = el('div', 'lb-side');
-  const modeName = mode === 'sprint' ? 'SPRINT' : 'FREE MOVE';
-  const tag = el('p', 'lb-label lb-accent', 'LIVE BOARD · ' + modeName);
+  const tag = el('p', 'lb-label lb-accent', 'LIVE BOARD · ' + MODE_LABELS[mode]);
   tag.append(' ' + String(MODE_TIMING[mode].runSeconds) + 'S');
   tag.id = 'lb-mode';
   root.dataset['mode'] = mode;

@@ -1,4 +1,4 @@
-import { MODE_TIMING, TICK_RATE } from '../config';
+import { MODE_LABELS, MODE_TIMING, TICK_RATE } from '../config';
 import { getMetrics } from '../simulation/metrics';
 import type { GameState } from '../simulation/types';
 import type { RunOutcome } from '../persistence/types';
@@ -67,9 +67,8 @@ export function buildResultsView(state: GameState): ResultsView {
   const metrics = getMetrics(state);
   const survived = state.status === 'survived';
   const seconds = Math.min(MODE_TIMING[state.mode].runSeconds, state.tick / TICK_RATE);
-  const modeName = state.mode === 'freeMove' ? 'FREE MOVE' : 'EVENT SPRINT';
   return {
-    heading: `${modeName} / ${survived ? 'SURVIVED' : 'OVERRUN'}`,
+    heading: `${MODE_LABELS[state.mode]} / ${survived ? 'SURVIVED' : 'OVERRUN'}`,
     score: `${formatScore(state.score)} PTS`,
     rows: [
       { label: 'Wave', value: String(waveAt(state.tick, state.mode)) },

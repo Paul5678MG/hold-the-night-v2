@@ -4,7 +4,7 @@ import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { CABIN, SCENE, WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
+import { CABIN, WINDOW_COUNT, WINDOW_LABELS, WORLD } from '../config';
 import { windowYaw } from './look';
 import type { RenderMaterials } from './materials';
 import { createPlank, mergeMeshes } from './meshUtils';
@@ -41,7 +41,7 @@ export function createWindows(scene: Scene, materials: RenderMaterials): WindowA
   const trim = CABIN.windowTrim;
   const centerY = (opening.sill + opening.top) / 2;
   const glassZ = INNER_FACE + frame.glassInset;
-  const random = createRng(SCENE.wood.seed + 2);
+  const random = createRng(CABIN.grain.seed + 2);
 
   for (let windowIndex = 0; windowIndex < WINDOW_COUNT; windowIndex += 1) {
     const label = WINDOW_LABELS[windowIndex];

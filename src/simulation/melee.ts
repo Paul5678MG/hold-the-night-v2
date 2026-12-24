@@ -17,7 +17,11 @@ export function damagePlayer(state: GameState, enemy: Enemy): void {
   if (player.hp <= 0) endRun(state, 'overrun');
 }
 
-/** Free Move: walks straight at the player wherever they are, stops at 1.36 m and attacks. */
+/**
+ * Free Move: walks straight at the player wherever they are and stops at 1.36 m. The attack
+ * recharges while it chases, except for the windup, which only counts within reach. Moving next to
+ * an enemy is therefore not safe, but leaving its reach in time dodges the hit.
+ */
 function chasePlayer(state: GameState, enemy: Enemy): void {
   const config = ENEMIES[enemy.kind];
   const player = state.player;
@@ -36,7 +40,9 @@ function chasePlayer(state: GameState, enemy: Enemy): void {
     enemy.x = x + (dx / gap) * travel;
     enemy.z = z + (dz / gap) * travel;
     enemy.distance = gap - travel;
-    if (enemy.distance - FREE_MOVE.chaseStop <= EPSILON) enemy.timer = 0;
+  }
+  if (enemy.distance - FREE_MOVE.attackReach > EPSILON) {
+    enemy.timer = Math.min(enemy.timer + 1, config.attackTicks - FREE_MOVE.windupTicks);
     return;
   }
   enemy.timer += 1;

@@ -55,7 +55,7 @@ Parented to the camera at (0.153, -0.128, 0.367), turned -0.19 in yaw. Overall a
 ## Windows
 - A broken board falls 2.95 and comes in 1.2 over 32 ticks, spinning. Glass: 14 shards over 36 ticks.
 - Repair preview: the translucent board `#ffe2a3`, alpha 0.5, slides from 0.6 below into place as progress grows.
-- Gold box: 0.62 cube `#ffa43c`, emissive, two dark straps, bobbing 0.09 and turning slowly.
+- Gold box: 0.62 cube `#ffa43c`, emissive, two dark straps, bobbing 0.09 and turning slowly. Inside the cabin at x -1.65, y 1.38, z 4, so the boards never hide it.
 - Glass: alpha 0.065, with pairs of slanted light streaks near both top corners.
 
 ## Cabin

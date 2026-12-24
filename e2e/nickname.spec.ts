@@ -100,7 +100,7 @@ test('the Free Move and Sprint boards and live boards are separate', async ({ co
   await page.locator('#back-to-lobby').click();
 
   expect((await booth(page)).selectedMode).toBe('sprint');
-  await expect(page.locator('#lobby-board-title')).toContainText('SPRINT');
+  await expect(page.locator('#lobby-board-title')).toContainText('MOUSE ONLY');
   await expect(page.locator('#lobby-board')).toContainText('Mouse Pilot');
   await expect(page.locator('#lobby-board')).not.toContainText('Free Runner');
   await expect(page.locator('#live-board-link')).toHaveAttribute('href', '/leaderboard/?sprint');
@@ -117,7 +117,7 @@ test('the Free Move and Sprint boards and live boards are separate', async ({ co
   await expect(free.locator('#lb-top')).not.toContainText('Mouse Pilot');
   const sprint = await context.newPage();
   await sprint.goto('/leaderboard/?sprint');
-  await expect(sprint.locator('#lb-mode')).toContainText('SPRINT');
+  await expect(sprint.locator('#lb-mode')).toContainText('MOUSE ONLY');
   await expect(sprint.locator('#lb-top .lb-name').first()).toHaveText('Mouse Pilot');
   await expect(sprint.locator('#lb-top')).not.toContainText('Free Runner');
 });

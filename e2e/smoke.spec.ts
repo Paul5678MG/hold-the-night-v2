@@ -22,7 +22,7 @@ test('caps the renderer backing resolution at 1.5 device pixels', async ({ page 
   expect(pixelRatio).toBeCloseTo(1.5, 1);
 });
 
-test('START SPRINT captures the mouse and starts the run without firing, and debug is opt-in', async ({
+test('MOUSE ONLY captures the mouse and starts the run without firing, and debug is opt-in', async ({
   page,
 }) => {
   await page.goto('/?view=A');

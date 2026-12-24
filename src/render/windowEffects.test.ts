@@ -88,6 +88,11 @@ describe('createWindowEffects', () => {
     const goldBox = scene.meshes.find((mesh) => mesh.name === 'active-gold-box');
     expect(goldBox?.isEnabled()).toBe(true);
     expect(goldBox?.metadata).toEqual({ goldBox: true });
+    // Inside the cabin, in front of the boards, so it is never hidden by them.
+    expect(ACTORS.effects.goldBox.z).toBeLessThan(WORLD.boards.z - WORLD.boards.size.depth);
+    const boxRoot = goldBox?.parent as TransformNode | null;
+    expect(boxRoot?.position.x).toBeCloseTo(ACTORS.effects.goldBox.x);
+    expect(boxRoot?.position.z).toBeCloseTo(ACTORS.effects.goldBox.z);
     expect(
       scene.meshes.filter((mesh) => mesh.name.startsWith('active-gold-box-strap-')),
     ).toHaveLength(2);

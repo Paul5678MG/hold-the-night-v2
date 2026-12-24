@@ -373,6 +373,8 @@ function addShelves(add: AddPiece, random: () => number): void {
   const props = WORLD.props;
   const shelfX = WORLD.cabinSize * props.shelfOffset;
   const shelfZ = INNER_FACE - props.shelfDepth / 2;
+  const boxes = CABIN.shelves.boxes;
+  const boxStep = props.shelfWidth / boxes.perShelf;
   for (const side of CABIN.shelves.sides) {
     for (const sign of [-1, 1]) {
       for (const y of props.shelfLevels) {
@@ -384,6 +386,21 @@ function addShelves(add: AddPiece, random: () => number): void {
           strip: Math.floor(random() * CABIN.grain.strips),
           grainOffset: random(),
         });
+        for (let box = 0; box < boxes.perShelf; box += 1) {
+          const height = boxes.minHeight + random() * (boxes.maxHeight - boxes.minHeight);
+          add({
+            size: { x: boxes.width, y: height, z: boxes.depth },
+            at: {
+              x: sign * shelfX + boxStep * (box + 0.5) - props.shelfWidth / 2,
+              y: y + props.shelfHeight / 2 + height / 2,
+              z: shelfZ,
+            },
+            side,
+            color: pick(boxes.colors, Math.floor(random() * boxes.colors.length)),
+            strip: Math.floor(random() * CABIN.grain.strips),
+            grainOffset: random(),
+          });
+        }
       }
       for (const supportSign of [-1, 1]) {
         add({

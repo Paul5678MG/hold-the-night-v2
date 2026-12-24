@@ -3,7 +3,7 @@ import { Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { SCENE } from '../config';
+import { CABIN } from '../config';
 
 export interface PlankSpec {
   length: number;
@@ -46,10 +46,10 @@ export function createPlank(
   spec: PlankSpec,
   random: () => number,
 ): Mesh {
-  const strips = SCENE.wood.strips;
+  const strips = CABIN.grain.strips;
   const strip = Math.floor(random() * strips);
   const u0 = random();
-  const u1 = u0 + spec.length / SCENE.wood.textureMeters;
+  const u1 = u0 + spec.length / CABIN.grain.textureMeters;
   const v0 = strip / strips + 0.01;
   const v1 = (strip + 1) / strips - 0.01;
   const uv = new Vector4(u0, v0, u1, v1);

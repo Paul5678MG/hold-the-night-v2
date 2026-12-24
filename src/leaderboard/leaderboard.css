@@ -66,7 +66,7 @@ body {
 
 .lb-main {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
+  grid-template-columns: 1.7fr 1fr;
   gap: 3vw;
   min-height: 0;
 }
@@ -88,7 +88,7 @@ body {
 .lb-head,
 .lb-row {
   display: grid;
-  grid-template-columns: 8vh 1fr 22vh 16vh;
+  grid-template-columns: 7vh 1fr 19vh 18vh;
   align-items: center;
   column-gap: 1.5vw;
 }
@@ -97,6 +97,11 @@ body {
   padding-bottom: 1vh;
   border-bottom: 1px solid var(--panel-border);
   color: var(--muted);
+}
+
+/* TOP 10 spans the rank and name columns, so SCORE and BLOCKS sit over their numbers. */
+.lb-head > :first-child {
+  grid-column: span 2;
 }
 
 .lb-right {
@@ -140,7 +145,7 @@ body {
 .lb-name {
   overflow: hidden;
   font-family: var(--font-label);
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

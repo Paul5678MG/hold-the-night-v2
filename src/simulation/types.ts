@@ -17,7 +17,7 @@ export interface TickInput {
   readonly fire: boolean;
   /** Left button went down this tick. */
   readonly fireEdge: boolean;
-  /** Right button is held and the player looks at this window. */
+  /** Right button or E is held and the player looks at this window. */
   readonly repairWindow: WindowId | null;
   /** Free Move: walking, relative to the view. Each axis from -1 to 1. */
   readonly move?: { readonly forward: number; readonly right: number; readonly yaw: number };

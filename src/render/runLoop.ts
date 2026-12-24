@@ -240,11 +240,12 @@ export function createRunLoop(
     );
   };
 
-  /** Keys and view for the ticks of one frame. Only Free Move reads the keyboard. */
+  /** Keys and view for the ticks of one frame. E builds in both modes; the rest is Free Move. */
   const inputsForFrame = (ticks: number): TickInput[] => {
-    const mouse = input.read();
-    const look = input.getLook();
     const keys = input.keys();
+    const read = input.read();
+    const mouse = { ...read, right: read.right || keys.build };
+    const look = input.getLook();
     const walk: WalkInput | undefined =
       state?.mode === 'freeMove'
         ? {
@@ -253,8 +254,7 @@ export function createRunLoop(
             build: keys.build,
           }
         : undefined;
-    const pressing = mouse.right || walk?.build === true;
-    const window = pressing
+    const window = mouse.right
       ? lookedWindow(look.yaw, look.pitch, state?.player.x ?? 0, state?.player.z ?? 0)
       : null;
     return tickInputsForFrame(mouse, ticks, window, walk);

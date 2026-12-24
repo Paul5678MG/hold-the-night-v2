@@ -31,7 +31,7 @@ Keep `main.ts` small: it only wires modules together.
 ## 3. Rules
 
 ### Player
-100 HP. Fixed position in Sprint, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click on a window places wood. In Free Move, holding E does the same. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty. In Free Move, R reloads earlier if the magazine is not full. Reserve ammo is unlimited.
+100 HP. Fixed position in Sprint, free 360 degree look, pitch limited to +-1 rad. Left click fires. Holding right click or E on a window places wood, in both modes. Firing is blocked while repairing or reloading. Reload is automatic when the magazine is empty. In Free Move, R reloads earlier if the magazine is not full. Reserve ammo is unlimited.
 
 | Weapon | Damage | Magazine | Ticks between shots | Reload ticks | Notes |
 |---|---|---|---|---|---|
@@ -87,13 +87,15 @@ Everything not listed here is the same as in Sprint, and the rules of Sprint mus
 - **Build:** look at a window that is missing boards, be within 3.5 m of its centre measured on the floor, and hold E. Right click also works. Walking is allowed while building. Releasing, looking away or leaving the range loses the partial progress.
 - **Help text**, when the player looks at a window that is missing boards: `HOLD E · PLACE BOARD` in range, `GET CLOSER` out of range.
 - **R** starts a normal reload if the magazine is not full and the player is not reloading or building.
-- Enemies inside chase the player, stop at 1.36 m and attack.
+- Enemies inside chase the player and stop at 1.36 m. They hit from up to 1.65 m, also while the player moves: the attack recharges during the chase, and the last 0.4 s only counts within reach, so stepping away in time dodges it.
+- The player cannot walk through an enemy inside: at least 0.8 m stay between them, and the player slides around.
 - Aiming and the danger arrow use the player's position.
 - It has its own records and its own live board.
 
 ## 4. Screens
 
-- **Lobby:** title HOLD THE / NIGHT, "170 seconds. Four windows. One record.", a large START button for Free Move, its controls (WASD move, mouse aim, left click fire, E place board, R reload), MOUSE ONLY · 135 S as a second, smaller button for Sprint, local top 10 of the selected mode, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **Lobby:** title HOLD THE / NIGHT, "170 seconds. Four windows. One record.", a large START · FREE MOVE button for Free Move, its controls (WASD move, mouse aim, left click fire, E or right click place board, R reload), MOUSE ONLY · 135 S as a second, smaller button for Sprint, local top 10 of the selected mode, settings (sensitivity 0.25-2, volume 0-1), link to the live board.
+- **Mode names:** there are exactly two modes. Visitors see FREE MOVE and MOUSE ONLY on every screen (start buttons, record tabs, results, live board). Sprint is only the internal name of MOUSE ONLY.
 - **HUD:** wave, countdown and score on top; HP, four windows with their boards, weapon at the bottom; an ammo counter; crosshair with hit feedback; an arrow around the crosshair toward the nearest danger; warnings "AT WINDOW", "CLIMBING", "INSIDE" with the letter; contextual help in the lower centre (reload time, repair progress, gold box).
 - **Ammo counter:** bottom right, large enough to read without looking away from the crosshair, as bullets left / magazine size, for example `6 / 8`. At 25 % or less it turns `#ff6540` and shows `LOW AMMO`. While reloading it shows `RELOADING` and a bar that fills up. Same in both modes.
 - **Results:** score, survived or overrun, and Wave, Kills, Headshots, Aim, Reaction, Awareness, Attended, Combo, Time, Damage, Repairs, Cleared, record and place. Then a nickname, save, play again.

@@ -15,6 +15,8 @@ test('lobby, HUD and results screens, and a full run from lobby to results and b
   await expect(page.locator('#lobby-controls')).toContainText('WASD');
   await expect(page.locator('#lobby-controls')).toContainText('Place board');
   await expect(page.locator('#lobby-controls')).toContainText('Reload');
+  await expect(page.locator('#start-free')).toContainText('START · FREE MOVE');
+  await expect(page.locator('#board-tab-sprint')).toHaveText('MOUSE ONLY');
   await expect(page.locator('#start-sprint')).toHaveText('MOUSE ONLY · 135 S');
   const startBox = await page.locator('#start-free').boundingBox();
   const sprintBox = await page.locator('#start-sprint').boundingBox();
@@ -58,7 +60,7 @@ test('lobby, HUD and results screens, and a full run from lobby to results and b
   expect((await snapshot(page)).status).toBe('overrun');
   await expect(page.locator('#results')).toBeVisible();
   await expect(page.locator('#hud')).toBeHidden();
-  await expect(page.locator('#results-heading')).toHaveText('EVENT SPRINT / OVERRUN');
+  await expect(page.locator('#results-heading')).toHaveText('MOUSE ONLY / OVERRUN');
   await expect(page.locator('#results .stat')).toHaveCount(12);
   await page.waitForTimeout(300);
   await page.screenshot({ path: 'test-results/screens/results.png' });

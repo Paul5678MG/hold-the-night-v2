@@ -126,7 +126,7 @@ describe('help and weapon text', () => {
     const state = emptyState();
     expect(helpText(state, 0)).toBeNull();
     setBoards(state, 0, 1);
-    expect(helpText(state, 0)).toBe('WINDOW A · HOLD RIGHT TO PLACE WOOD');
+    expect(helpText(state, 0)).toBe('HOLD RIGHT CLICK OR E · PLACE BOARD');
     expect(helpText(state, 2)).toBeNull();
   });
 
