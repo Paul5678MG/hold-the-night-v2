@@ -57,6 +57,25 @@ test('the live board fills 1920x1080, is readable from 3 m and updates within a 
     timeout: 1000,
   });
   expect(Date.now() - started).toBeLessThan(1500);
+  const fits = await board.evaluate(() => {
+    const name = document.querySelector<HTMLElement>('#lb-top .lb-row .lb-name');
+    const score = document.querySelector<HTMLElement>('#lb-top .lb-row .lb-score');
+    if (!name || !score) throw new Error('The live board has no rows');
+    name.textContent = 'WWWWWWWWWWWW';
+    score.textContent = '99,999';
+    const head = [...document.querySelectorAll<HTMLElement>('.lb-head > span')].map(
+      (cell) => cell.getBoundingClientRect().right,
+    );
+    const result = {
+      name: name.scrollWidth <= name.clientWidth,
+      score: score.scrollWidth <= score.clientWidth,
+      scoreUnderHead: Math.abs((head[1] ?? 0) - score.getBoundingClientRect().right) < 2,
+    };
+    name.textContent = 'Bright Star';
+    score.textContent = '0';
+    return result;
+  });
+  expect(fits).toEqual({ name: true, score: true, scoreUnderHead: true });
   await board.screenshot({ path: 'test-results/screens/leaderboard.png' });
   expect(boardErrors).toEqual([]);
 });
