@@ -109,7 +109,18 @@ export const CABIN = {
     boards: '#9c663d',
     boardWidth: 0.22,
   },
-  shelves: { sides: [1, 3], color: '#56382c' },
+  shelves: {
+    sides: [1, 3],
+    color: '#56382c',
+    boxes: {
+      perShelf: 4,
+      colors: ['#354442', '#785642'],
+      width: 0.26,
+      depth: 0.3,
+      minHeight: 0.2,
+      maxHeight: 0.46,
+    },
+  },
   map: {
     x: -2.25,
     y: 2.14,
