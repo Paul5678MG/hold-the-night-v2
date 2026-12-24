@@ -189,3 +189,15 @@ Reviewed SPEC.md against configuration, simulation, UI, persistence and browser 
 - Checks: typecheck, lint, Prettier on `src` and `e2e`, 361 unit tests, production build and 31 Chromium tests passed. Eight-enemy frame: 73 draw calls. Running two browser suites at once made timing-sensitive tests fail, and they passed when run alone.
 - Not changed: rules, difficulty and `src/simulation`. Not checked: people playing, booth hardware and two physical monitors.
 - Human corrections: none so far. Paul has not played this build yet.
+
+## Fixes from Paul's playtest · 2026-12-24
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used.
+- Human corrections (Paul, after playing the polished build): he found no way to rebuild boards in the mouse only mode, and he could walk through zombies in Free Move without ever being hit as long as he kept moving.
+- Causes: Sprint already placed boards with right click, but E was ignored there and the hint only said HOLD RIGHT. In Free Move there was no body collision, and an enemy restarted its attack from zero each time the player stepped out of 1.36 m.
+- Building: E now works in both modes, the Sprint hint reads HOLD RIGHT CLICK OR E · PLACE BOARD, and the lobby lists both buttons.
+- Enemies inside (Free Move only): the attack recharges during the chase, they hit from up to 1.65 m, and the last 0.4 s only counts within reach, so a hit can be dodged. The player keeps at least 0.8 m from their bodies and slides around them.
+- Effect on difficulty: an enemy that has been chasing now lands its first hit sooner, 0.4 s after getting within reach. Enemy speed, damage and attack intervals are unchanged. Sprint combat is unchanged.
+- Tests: running from side to side past a walker or a runner for 8 s cost no health before the fix. New tests cover that, the attack interval, the reach, the dodge, the collision and E in Sprint.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 372 unit tests, production build and 32 Chromium tests passed. In a scripted browser run that kept moving and never fired, the player was hit 10 times, never overlapped an enemy and lost at 25.8 s.
+- Not checked: whether the new pressure feels fair to people.
