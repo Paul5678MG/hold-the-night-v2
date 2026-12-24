@@ -101,6 +101,42 @@ test('a centre-ray head shot damages and kills the first A zombie', async ({ pag
   expect(browserErrors).toEqual([]);
 });
 
+test('a centre-ray shot collects the gold box that appears after block 1', async ({ page }) => {
+  await startDebugRun(page);
+  const events = await page.evaluate(async () => {
+    const hook = window.__htn;
+    const canvas = document.getElementById('game-canvas');
+    if (!hook || !canvas) throw new Error('Debug hook is not available');
+    const seen = (): string[] => hook.snapshot()?.eventsSeen.map((event) => event.type) ?? [];
+    const drawn = (): Promise<unknown> =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const fire = (): void => {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+      hook.advance(1);
+      canvas.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }));
+    };
+    // Defends the windows through block 1, so the run is still going when the box appears.
+    for (let turn = 0; turn < 120 && !seen().includes('GoldBoxAppeared'); turn += 1) {
+      hook.advance(24);
+      const threat = hook
+        .snapshot()
+        ?.enemies.find((enemy) => ['inside', 'climbing', 'attacking'].includes(enemy.phase));
+      if (!threat) continue;
+      await drawn();
+      hook.aimAt(threat.window, 'head', threat.id);
+      fire();
+    }
+    // The box has to be drawn before the ray can find it.
+    await drawn();
+    hook.aimAt(0, 'goldBox');
+    hook.advance(24);
+    fire();
+    return seen();
+  });
+  expect(events).toContain('GoldBoxAppeared');
+  expect(events).toContain('GoldBoxCollected');
+});
+
 test('holding right click repairs a broken A board and shows the preview', async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await startDebugRun(page);

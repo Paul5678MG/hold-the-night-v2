@@ -267,7 +267,7 @@ export function createWindowEffects(
         const config = ACTORS.effects.goldBox;
         goldBoxRoot.parent = roots[activeGoldBox.window] ?? null;
         goldBoxRoot.position.set(
-          0,
+          config.x,
           config.y + Math.sin((tick / config.bobPeriod) * Math.PI * 2) * config.bob,
           config.z,
         );

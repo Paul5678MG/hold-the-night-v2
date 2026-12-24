@@ -8,10 +8,10 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { ACTORS, ENEMIES, MAX_ALIVE, PLAYER, WORLD } from '../config';
+import { ACTORS, ENEMIES, MAX_ALIVE, PLAYER } from '../config';
+import { toWorld } from '../simulation/geometry';
 import type { Enemy, EnemyKind, GameEvent, GameState, WindowId } from '../simulation/types';
 import type { DebugAimPart, StageOffset } from './runLoop';
-import { windowYaw } from './look';
 import { zombiePose, type ZombiePose } from './zombiePose';
 
 interface RigNodes {
@@ -759,9 +759,9 @@ export function createZombies(scene: Scene): ZombieViews {
       if (part === 'goldBox') {
         const active = state.goldBox?.window === window;
         if (!active) return null;
-        const angle = windowYaw(window);
-        const z = WORLD.wallPlane + 0.18;
-        return worldLook(z * Math.sin(angle), 2.25, z * Math.cos(angle));
+        const box = ACTORS.effects.goldBox;
+        const at = toWorld(window, box.x, box.z);
+        return worldLook(at.x, box.y, at.z);
       }
       const queuedId = state.windows[window]?.queue[0];
       const enemy =
