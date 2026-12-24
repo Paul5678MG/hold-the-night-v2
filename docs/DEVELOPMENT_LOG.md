@@ -174,3 +174,18 @@ Reviewed SPEC.md against configuration, simulation, UI, persistence and browser 
 - Clarifications retained for compatibility with Sprint tests. The arrow prioritizes inside threats, then climbers, then attackers before distance. A kill at the window means attacking or climbing, excluding enemies still approaching or queued. Nickname letters are ASCII. The clock advances during blur but the renderer limits catch-up to eight ticks per frame under stalls. The booth machine, physical second display and sustained frame rate still need on-site checks.
 - Typecheck, lint, 361 Vitest tests and the production build passed. A local preview lock prevented Playwright from starting initially. After stopping that preview, all 30 Chromium tests passed, including 30 accelerated runs per mode, offline reload, focus, nickname and a second browser window. The staged eight-enemy frame took 73 draw calls.
 - Additional headless Chrome check at 1280 × 720, three accelerated runs per mode with no page errors. Canvas ready in 749 ms, later starts to HUD in 29–40 ms. Counting renderer draw-counter updates over three seconds per mode gave 177.1 FPS in Free Move and 180.1 FPS in Sprint on this machine. Main JavaScript chunk 1,500,100 bytes, 369,514 gzip. Vite still warns about chunk size. Test captures stayed local. No human corrections reported.
+
+## Final polish · 2026-12-23
+
+- Tool and model: Claude Code, Claude Opus 5.6. Junie was not used, no JetBrains AI credits were left.
+- Request (Paul): apply the visual fixes found while comparing the build with `docs/reference/detail`, test everything and leave it ready to play. Work on a separate branch.
+- Live board: 12-letter nicknames and five-digit scores fit, and SCORE sits over its column.
+- Gold box: moved inside the cabin (x -1.65, y 1.38, z 4), in front of the boards that used to hide it, in `#ffa43c`.
+- Boards: they use the neutral grain with the board colours of the spec. The old brown texture multiplied a tint and came out too dark, so it was removed.
+- Muzzle flash: four opaque blades around a turned core, two of them shorter, with no additive blending or fade.
+- Shelves at windows B and D hold four boxes per level, inside the merged cabin mesh.
+- Forest: a row of short distant firs behind each window, under the moon.
+- Tests: the leaderboard fit test and the gold box position test failed before their fixes. A new browser test defends block 1 and then shoots the gold box. The flash, boards, shelves and firs were checked by eye against the reference images, not by a test.
+- Checks: typecheck, lint, Prettier on `src` and `e2e`, 361 unit tests, production build and 31 Chromium tests passed. Eight-enemy frame: 73 draw calls. Running two browser suites at once made timing-sensitive tests fail, and they passed when run alone.
+- Not changed: rules, difficulty and `src/simulation`. Not checked: people playing, booth hardware and two physical monitors.
+- Human corrections: none so far. Paul has not played this build yet.
